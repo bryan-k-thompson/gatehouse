@@ -9,7 +9,8 @@ import (
 // Danger looks for harm. This looks for the opposite, and decides what runs without a question: every program on the
 // line and what it is told to do must be one that is known as ordinary. These ask, although they are not marked:
 // whatever is new, remote or a service with a name; a file whose name is only worked out while the line runs; code
-// written on the line itself; what others left in the temporary folder; and a script named for publishing.
+// written on the line itself, unless it is Python or Node and can be read; what others left in the temporary folder; and
+// a script named for publishing.
 
 // surely reads the line, and the project's scripts it starts, and is true when all of it is known.
 func (g *gate) surely(line, cwd string) (sure bool) {

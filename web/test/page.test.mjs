@@ -648,6 +648,60 @@ test('a long question that is all there says how long it is, and does not claim 
   await done(page);
 });
 
+test('what a typed script is for is said beside the exact command, and too many questions show the way to fewer', async (t) => {
+  const script = "python3 - <<'E'\nprint(1)\nE";
+  const page = await asked(t, { detail: script, short: 'a Python script: Print a number', says: 'Print a number', danger: false }, PHONE);
+  await named(page, 'Let people ask').click();
+  const card = page.locator('.asks [data-ask=ask-long]');
+  await card.locator('[data-test=says]').getByText('Claude says it is for: Print a number').waitFor();
+  assert.equal((await card.locator('.command').innerText()).trim(), script);
+  await page.locator('.story').getByText('Claude asked: run a Python script: Print a number').waitFor();
+  assert.equal(await page.locator('[data-test=tired]').count(), 0);
+  const id = await page.evaluate(() => location.hash.split('/')[2]);
+  await page.evaluate(async (k) => { const { set } = await import('./js/parts.js'); set(k, 2); }, `asked-${id}`);
+  await page.locator('[data-test=tired]').getByText('Work on its own').waitFor();
+  await done(page);
+});
+
+test('a step that did not work is told once', async (t) => {
+  const { url } = await hub(t, { scene: 'all' });
+  const page = await open(url);
+  await page.route(/\/api\/tasks\/[^/]+$/, async (route) => {
+    const res = await route.fetch();
+    const d = await res.json();
+    [['Bash', 'Running npm test', 'started'], ['Bash', 'Ran npm test', 'ok'], ['Bash', 'Running make all', 'started'], ['Bash', 'Did not work: make all', 'error'], ['Edit', 'Changing a.ts', 'started'], ['Edit', 'Could not change a.ts', 'error']]
+      .forEach(([name, summary, status], i) => d.events.push({ id: `s${i}`, runner: 'r', seq: 9000 + i, task: d.task.id, kind: 'agent.tool', at: new Date().toISOString(), actor: { type: 'agent', id: 'claude' }, data: { name, summary, status } }));
+    d.events.push({ id: 'end', runner: 'r', seq: 9100, task: d.task.id, kind: 'agent.text', at: new Date().toISOString(), actor: { type: 'agent', id: 'claude' }, data: { text: 'All said.' } });
+    await route.fulfill({ response: res, json: d });
+  });
+  await named(page, 'Let people ask').click();
+  await page.getByText('All said.').waitFor();
+  const last = page.locator('.story details.steps', { hasText: 'did not work' }).last();
+  assert.match(await last.locator('summary').innerText(), /2 did not work/);
+  await last.locator('summary').click();
+  await last.getByText('Did not work: make all').waitFor();
+  assert.equal(await last.getByText('Running make all').count() + await last.getByText('Changing a.ts').count(), 0);
+  await done(page);
+});
+
+test('how much it asks is remembered for a project, and not carried to another', async (t) => {
+  const { url } = await hub(t);
+  const page = await open(`${url}/#/new`);
+  const on = (name) => page.locator('.pick[data-on=true]', { hasText: name }).waitFor();
+  await page.locator('.pick', { hasText: 'ferry-booking' }).click();
+  await page.locator('.pick', { hasText: 'Work on its own' }).click();
+  await page.fill('#prompt', 'Fix the date on the receipt.');
+  await page.click('[data-test=start]');
+  await page.waitForFunction(() => location.hash.startsWith('#/task/'));
+  await page.goto(`${url}/#/new`);
+  await page.reload();
+  await page.locator('.pick', { hasText: 'ferry-booking' }).click();
+  await on('Work on its own');
+  await page.locator('.pick', { hasText: 'timetable-api' }).click();
+  await on('Ask me first');
+  await done(page);
+});
+
 for (const [name, ask] of [
   ['left out because it is too long', { detail: `Pick one.\n${lines(1500, '- sailing')}\n${NO_LIST}`, choices: null }],
   ['left out of a question that was cut too', { detail: `${lines(1500, '- sailing')}\n${CUT}\n${NO_LIST}`, choices: null }],

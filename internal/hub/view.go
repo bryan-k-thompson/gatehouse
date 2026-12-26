@@ -22,6 +22,7 @@ type task struct {
 	RunnerName  string             `json:"runner_name"`
 	Agent       string             `json:"agent"`
 	Model       string             `json:"model"`
+	Mode        string             `json:"mode"` // ask | auto
 	Base        string             `json:"base"`
 	State       core.State         `json:"state"`
 	Reason      string             `json:"reason"`
@@ -78,7 +79,7 @@ func (t *task) apply(ev core.Event, signed func(string) (core.Proof, error)) {
 		if !get(&s) || t.ID != "" {
 			return
 		}
-		*t = task{ID: ev.Task, Title: clean(s.Title, 200), Prompt: s.Prompt, Project: s.Project, Runner: ev.Runner, Agent: s.Agent, Model: s.Model,
+		*t = task{ID: ev.Task, Title: clean(s.Title, 200), Prompt: s.Prompt, Project: s.Project, Runner: ev.Runner, Agent: s.Agent, Model: s.Model, Mode: s.Mode,
 			Base: s.Base, State: core.Queued, Asks: []core.Ask{}, Checks: []core.CheckResult{}, Blockers: []string{}, Notes: []string{},
 			CreatedBy: ev.Actor.ID, StarterName: ev.Actor.Name, CreatedAt: ev.At}
 		if ev.Runner == hubRunner {

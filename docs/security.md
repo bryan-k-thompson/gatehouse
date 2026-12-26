@@ -96,6 +96,14 @@ every program in it, and what that program is told to do, is known as ordinary. 
 downloads, code written on the command line and scripts named for publishing ask. The project's own check commands run
 without a question, unless they are marked.
 
+Python and Node written on the command line are the exception: they run without a question when Gatehouse can read all of
+the code and finds nothing in it that reaches outside the copy, starts something that would ask, or hides what it does.
+That gives the agent nothing new, because it may already save the same code in a file of the copy and start it. As there,
+the sandbox is what holds. Without a sandbox, and on *ask*, it asks.
+
+Beside a command you may see what the agent says it is for. Those are its own words, not a finding of Gatehouse, and they
+are left out where a command is marked as dangerous. Judge by the command itself.
+
 Plain looks at files of the copy run without a question on *ask* as well. A look asks when the file's name is only worked
 out by another command, when the name looks like it holds passwords or keys, and when the file lies outside the copy and
 is not part of an installed program or its documentation. A secret in a file with an ordinary name is not recognised.

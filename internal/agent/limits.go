@@ -57,6 +57,7 @@ func piece(s string) (part, rest string) {
 // showable makes a question fit to be shown. What does not fit is said, never left out in silence.
 func showable(q core.Ask) core.Ask {
 	q.Title = clip(visible(head(q.Title, 2000)), 300)
+	q.Short, q.Says = oneLine(q.Short), oneLine(q.Says)
 	size := 0
 	for _, c := range q.Choices {
 		size += len(c)

@@ -7,7 +7,7 @@ import { inline, prose } from './text.js';
 import { agentName, brief, clock, count, short, size, when } from './words.js';
 
 // "Running npm test" and then "Ran npm test" are the same step.
-const object = (s) => (s.summary || '').replace(/^\S+\s*/, '');
+const object = (s) => (s.summary || '').replace(/^(Did not work:|Could not \S+|\S+)\s*/, '');
 const ends = (d, s) => d.status !== 'started' && s.status === 'started' && s.name === d.name && (!d.summary || object(s) === object(d));
 const STEPS = 200; // in one group
 const LONG = 8000; // letters of one text that are shown until it is opened: some from its start, more from its end
@@ -42,7 +42,7 @@ function chapters(events, next = []) {
 
 function tally(steps) {
   const n = new Map();
-  for (const s of steps) { const verb = (s.summary || s.name || '').split(/\s/)[0]; n.set(verb, (n.get(verb) || 0) + 1); }
+  for (const s of steps.filter((x) => x.status !== 'error')) { const verb = (s.summary || s.name || '').split(/\s/)[0]; n.set(verb, (n.get(verb) || 0) + 1); }
   return [...n].slice(0, 4).map(([v, c]) => (c === 1 && n.size === 1 ? steps[0].summary : `${v} ${c}`)).join(', ');
 }
 
@@ -52,7 +52,7 @@ function steps(g, live) {
   const bad = g.steps.filter((s) => s.status === 'error').length;
   if (g.steps.length === 1) return h('div', { class: 'steps' }, h('p', { class: `step ${g.steps[0].status}` }, g.steps[0].summary || g.steps[0].name));
   const key = `all-${g.id}`;
-  return h('details', { class: 'steps', open: !!ui[key], ontoggle: (e) => { if (!!ui[key] !== e.target.open) set(key, e.target.open); } }, h('summary', null, count(g.steps.length, 'step'), h('span', { class: 'dim' }, ` ${tally(g.steps)}${bad ? `, ${bad} did not work` : ''}`)),
+  return h('details', { class: 'steps', open: !!ui[key], ontoggle: (e) => { if (!!ui[key] !== e.target.open) set(key, e.target.open); } }, h('summary', null, count(g.steps.length, 'step'), h('span', { class: 'dim' }, ` ${[tally(g.steps), bad && `${bad} did not work`].filter(Boolean).join(', ')}`)),
     ui[key] && g.steps.map((s) => h('p', { class: `step ${s.status}` }, s.summary || s.name)));
 }
 
@@ -75,7 +75,7 @@ function chapter(e, t) {
     case 'user.message': return h('div', { class: 'said' }, h('p', { class: 'who' }, `${who(e.actor)} said`), told(e));
     case 'ask.opened': {
       const start = brief(d.detail);
-      const asked = line('', e, `${agentName(t.agent)} asked: `, d.kind === 'permission' ? h('code', null, start) : start);
+      const asked = line('', e, `${agentName(t.agent)} asked: `, d.short ? `run ${d.short}` : d.kind === 'permission' ? h('code', null, start) : start);
       return start === (d.detail || '').trim() ? asked : [asked, h('details', { class: 'steps' }, h('summary', null, 'Show the question'), h('pre', { class: 'command', tabindex: '0', 'aria-label': 'The question' }, h('code', null, d.detail)))];
     }
     case 'agent.cut': return h('p', { class: 'line cut' }, d.bytes ? `${size(d.bytes)} of what the agent printed was left out here (${count(d.pieces, 'piece')}).` : 'Some of what the agent printed was left out here.');

@@ -37,7 +37,9 @@ function defaults() {
     const real = agents.filter(ready).sort((a, b) => (a.name === 'demo') - (b.name === 'demo'));
     ui.agent = (real.find((a) => a.name === store.get('last-agent')) || real[0])?.name;
   }
-  ui.mode ??= 'ask';
+  // How much it asks is remembered for each project apart: what is fine in one is not in another.
+  // A choice made just now stays when another project is picked.
+  if (!ui.modePicked && ui.modeOf !== ui.project) { ui.modeOf = ui.project; ui.mode = store.get(`mode-${ui.project}`) === 'auto' ? 'auto' : 'ask'; }
   return { p: project(ui.project), m, agents };
 }
 
@@ -53,6 +55,9 @@ const start = busy('starting', async () => {
   if (!t?.id) return;
   store.set('last-project', ui.project);
   store.set('last-agent', ui.agent);
+  store.set(`mode-${ui.project}`, ui.mode);
+  ui.modePicked = false;
+  ui.modeOf = '';
   store.set('draft', '');
   S.tasks.set(t.id, t);
   location.hash = `#/task/${encodeURIComponent(t.id)}`;
@@ -86,7 +91,7 @@ function jobForm(big) {
         choice('How much it asks', [
           { value: 'ask', label: 'Ask me first', note: 'before every command that does more than read' },
           { value: 'auto', label: 'Work on its own', note: chosen?.sandboxed ? 'runs ordinary commands by itself; still asks before anything risky' : 'runs the project\'s checks by itself; asks before other commands' },
-        ], ui.mode, (v) => set('mode', v)),
+        ], ui.mode, (v) => { ui.modePicked = true; set('mode', v); }),
         ui.mode === 'auto' && chosen && !chosen.sandboxed && chosen.sandbox_fix && h('div', { class: 'fix' },
           h('span', null, `${m?.name || 'That machine'} cannot fence in ${agentName(chosen.name)}'s commands yet, so it asks more often. To be asked less, run this there:`), copyable(chosen.sandbox_fix))),
       h('details', { class: 'more' }, h('summary', null, 'More choices'),

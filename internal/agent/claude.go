@@ -403,6 +403,7 @@ func claudeOwn(g *gate, a act) bool {
 func claudeAct(tool string, input json.RawMessage, g *gate) act {
 	var in struct {
 		Command  string `json:"command"`
+		Says     string `json:"description"`
 		File     string `json:"file_path"`
 		Notebook string `json:"notebook_path"`
 		Path     string `json:"path"`
@@ -421,7 +422,7 @@ func claudeAct(tool string, input json.RawMessage, g *gate) act {
 	json.Unmarshal(input, &in)
 	switch tool {
 	case "Bash", "PowerShell":
-		return act{kind: "command", command: in.Command, detail: in.Command, leaves: in.Leaves}
+		return act{kind: "command", command: in.Command, detail: in.Command, leaves: in.Leaves, says: in.Says}
 	case "Write", "Edit", "MultiEdit", "NotebookEdit":
 		p := in.File + in.Notebook
 		return act{kind: "edit", paths: []string{p}, detail: g.short(p) + change(in.Old, in.New+in.Content+in.Source)}
@@ -451,7 +452,7 @@ func claudeAct(tool string, input json.RawMessage, g *gate) act {
 		return act{kind: "fetch", detail: "Search the web for: " + in.Query}
 	}
 	if in.Command != "" {
-		return act{kind: "command", command: in.Command, detail: in.Command, leaves: in.Leaves}
+		return act{kind: "command", command: in.Command, detail: in.Command, leaves: in.Leaves, says: in.Says}
 	}
 	return act{kind: "other", detail: tool + " " + string(input)}
 }

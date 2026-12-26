@@ -115,6 +115,8 @@ type Ask struct {
 	Detail  string   `json:"detail"`           // the exact command or question
 	Choices []string `json:"choices"`          // permission: allow, allow_always, deny
 	Danger  bool     `json:"danger,omitempty"` // deletes, pushes, spends or reaches outside the project copy
+	Short   string   `json:"short,omitempty"`  // one line that tells it apart, where the first line of detail does not
+	Says    string   `json:"says,omitempty"`   // the agent's own words about what it is for; never proof of what it does
 }
 
 type Answer struct {

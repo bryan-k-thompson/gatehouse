@@ -19,6 +19,7 @@ type act struct {
 	detail   string // shown to the person as is
 	searches bool   // a read that looks inside every file of a folder
 	leaves   bool   // the agent says it needs to leave its sandbox for this
+	says     string // the agent's own words about what it is for
 }
 
 func (a act) title() string {
@@ -55,7 +56,7 @@ func (b *base) did(c toolCall, status string) {
 		b.tool(c.name, [3]string{"Using ", "Used ", "Did not work: "}[i]+c.name, status)
 		return
 	}
-	b.tool(c.name, verbs[i]+firstLine(c.act.detail), status)
+	b.tool(c.name, verbs[i]+c.act.short(), status)
 }
 
 type verdict int

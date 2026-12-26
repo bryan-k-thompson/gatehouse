@@ -243,7 +243,8 @@ func TestKilledRightAfterMainMoved(t *testing.T) {
 			w.extra = nil
 			w.start2()
 			w.hub.wait(id, core.Done)
-			w.hub.until("the person's copy is up to date", func() bool { return w.read("x.txt") == "1\n" })
+			// Git writes the files first and moves the branch after.
+			w.hub.until("the person's copy is up to date", func() bool { return w.read("x.txt") == "1\n" && merges() != "0" })
 			if now := tip(); now != at || len(w.hub.events(id, core.Merged)) != 1 || merges() != "1" {
 				t.Fatal("merged again:", at, now, merges(), w.hub.story(id))
 			}

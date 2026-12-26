@@ -244,6 +244,9 @@ func question(p *tty, q core.Ask) (core.Answer, bool) {
 	if q.Detail != "" {
 		fmt.Fprintf(p.out, "  %s\n", strings.ReplaceAll(clean(q.Detail), "\n", "\n  "))
 	}
+	if q.Says != "" {
+		fmt.Fprintf(p.out, "  The agent says it is for: %s\n", clean(q.Says))
+	}
 	if q.Danger {
 		fmt.Fprintln(p.out, "  Careful: this deletes, sends or reaches outside the agent's own copy.")
 	}

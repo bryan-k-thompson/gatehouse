@@ -75,6 +75,7 @@ export function askSlip(t, ask, head = 'h2') {
     set(`${k}-busy`, choice || 'text');
     const r = await attempt(() => api.post(`/api/asks/${encodeURIComponent(ask.id)}`, { choice, ...(words && { text: words }) }));
     ui[`${k}-busy`] = '';
+    if (r && permission) ui[`asked-${t.id}`] = (ui[`asked-${t.id}`] || 0) + 1;
     if (r) ui[`${k}-sent`] = choice || 'text';
     redraw();
   };
@@ -88,11 +89,14 @@ export function askSlip(t, ask, head = 'h2') {
   // "Always" is not offered for something that can do harm: that decision is made each time.
   const ORDER = ask.danger ? ['deny', 'allow'] : ['allow', 'deny', 'allow_always'];
   const main = ask.danger ? 'deny' : 'allow';
+  // Only where the machine can fence the agent in does the other way really ask less.
+  const tired = permission && !ask.danger && t.mode === 'ask' && ui[`asked-${t.id}`] >= 2 && (runner(t.runner)?.agents || []).some((a) => a.name === t.agent && a.sandboxed);
   const choices = (ask.choices || []).filter((c) => !(ask.danger && c === 'allow_always')).sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
 
   return h('section', { class: 'slip', key: k, 'aria-label': `${who} asks: ${brief(text)}`, 'data-ask': ask.id },
     h(head, null, ask.title || (permission ? `${who} wants to do something` : `${who} has a question`)),
     permission ? h('pre', { class: 'command', tabindex: '0', 'aria-label': 'The exact command' }, h('code', null, text)) : h('p', long ? { class: 'question long', tabindex: '0', role: 'group', 'aria-label': 'The whole question' } : { class: 'question' }, text),
+    ask.says && h('p', { class: 'hint', 'data-test': 'says' }, `${who} says it is for: ${ask.says}`),
     long && !cut && h('p', { class: 'hint' }, `This is long${lines > 9 ? `: ${lines.toLocaleString()} lines` : ''}. Scroll in the box to read all of it.`),
     cut && h('div', { class: 'unseen-note', 'data-test': 'cut' }, h('p', null, h('strong', null, 'You are not seeing all of this.')), h('p', null, cut)),
     listless && h('p', { class: 'note' }, listless),
@@ -107,6 +111,7 @@ export function askSlip(t, ask, head = 'h2') {
           !permission && h('form', { class: 'reply' },
             h('input', { class: 'input', 'aria-label': choices.length ? 'Or answer in your own words' : 'Your answer', placeholder: choices.length ? 'Or answer in your own words' : 'Your answer', value: ui[`${k}-text`] || '', oninput: (e) => { ui[`${k}-text`] = e.target.value; } }),
             h('button', { class: 'btn main', disabled: !!working, ...submits(() => { const v = (ui[`${k}-text`] || '').trim(); if (v) answer('', v); }) }, 'Send')),
+          tired && h('p', { class: 'hint', 'data-test': 'tired' }, 'Asked too often? Start the next job with “Work on its own”. Anything risky still waits for you.'),
         ]);
 }
 

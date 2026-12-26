@@ -53,6 +53,7 @@ type files struct {
 type input struct {
 	text        string
 	given, list bool
+	typed       bool // written out on the line itself, with nothing in it that the shell fills in
 	sample      string
 }
 
@@ -69,6 +70,19 @@ func (r *reading) line(line string) bool {
 		return !r.told
 	}
 	return r.all(f.Stmts)
+}
+
+// asTyped: is there nothing in it that the shell fills in?
+func asTyped(w *syntax.Word) bool {
+	if w == nil {
+		return false
+	}
+	for _, p := range w.Parts {
+		if _, ok := p.(*syntax.Lit); !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // sub is a shell of its own: what it sets or where it goes does not change this one.
@@ -106,7 +120,7 @@ func (r *reading) stmt(s *syntax.Stmt, in input) bool {
 	for _, d := range s.Redirs {
 		switch d.Op {
 		case syntax.Hdoc, syntax.DashHdoc:
-			in = input{text: r.lit(d.Hdoc), given: true}
+			in = input{text: r.lit(d.Hdoc), given: true, typed: asTyped(d.Hdoc)}
 			if r.inside(d.Hdoc) {
 				return true
 			}

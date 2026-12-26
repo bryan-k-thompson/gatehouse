@@ -267,6 +267,13 @@ func (b *base) permit(a act, reply func(ok bool, why string)) (id string) {
 			detail += "\n(this search also goes through files that look like they hold secrets)"
 		}
 		q := core.Ask{Kind: "permission", Title: a.title(), Detail: detail, Danger: b.gate.danger(a), Choices: []string{"allow", "allow_always", "deny"}}
+		if q.Danger {
+			a.says = "" // nothing it says about itself may take the edge off
+		}
+		q.Says = a.says
+		if s := a.short(); s != firstLine(a.detail) {
+			q.Short = s
+		}
 		return b.ask(q, func(ans core.Answer) {
 			switch ans.Choice {
 			case "allow_always":

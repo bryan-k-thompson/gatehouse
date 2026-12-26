@@ -508,11 +508,16 @@ func (c *prog) script() bool {
 	if name == "deno" && c.sub() != "run" && c.sub() != "eval" {
 		return c.outsideAny(rest)
 	}
+	// Python and Node written out on the line are read below, and more strictly than the same text in a file, which the
+	// agent could save and start without a question. Of other languages too little is understood.
+	unread := c.sure && !python && name != "node"
 	for i, a := range rest {
 		more := rest[i+1:]
 		switch {
+		case a == "-": // the program is what comes in, and the rest is told to it
+			return !c.in.given || c.sure && !c.in.typed || unread || known(c.in.text) || c.outsideAny(more)
 		case (a == "-c" && python || !python && (a == "-e" || a == "-p" || a == "-pe" || a == "-ne" || a == "-pie" || a == "-r" && name == "php" || a == "--eval" || a == "--print") || a == "eval" && name == "deno") && len(more) > 0:
-			return c.sure || known(strings.Join(rest, "\n")) || c.outsideAny(more[1:])
+			return unread || known(strings.Join(rest, "\n")) || c.outsideAny(more[1:])
 		case a == "-r" || a == "--require" || a == "-W" || a == "-X" || a == "--import" || a == "--loader" || i > 0 && words(`-r --require -W -X --import --loader -I`)[rest[i-1]]:
 			continue
 		case a == "-m" && python && len(more) > 0:
@@ -536,7 +541,7 @@ func (c *prog) script() bool {
 				return c.outsideAny(more[1:])
 			}
 			return c.then(more)
-		case a == "-" || strings.HasPrefix(a, "-"):
+		case strings.HasPrefix(a, "-"):
 			continue
 		}
 		if name == "deno" && a == "run" || name == "node" && a == "watch" {
@@ -564,7 +569,7 @@ func (c *prog) script() bool {
 		return c.tasks(plain) || c.sure && !c.toldKnown(plain, false)
 	}
 	if c.in.given {
-		return c.sure || known(c.in.text)
+		return c.sure && !c.in.typed || unread || known(c.in.text)
 	}
 	for _, a := range rest {
 		if a == "--version" || a == "-V" || a == "-v" || a == "--help" || a == "-h" || a == "--test" || a == "-i" {
