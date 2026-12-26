@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -513,6 +514,9 @@ func TestReviewerAnswers(t *testing.T) {
 		`{"complete":true,"findings":null}`: "none", `{"complete":true,"findings":[{"severity":"high"}]}`: "none",
 		`{"complete":true,"findings":[]} {"complete":true,"findings":[{"severity":"high","text":"x"}]}`: "one",
 		`{"complete":true,"findings":[]}{`: "none",
+		`{"complete":true,"findings":[{"file":"a.py","line":"245-250","severity":"high","text":"x"}]}`: "one",
+		`{"complete":true,"findings":[{"file":null,"line":null,"severity":"high","text":"x"}]}`:        "one",
+		`{"complete":true,"findings":[{"file":"a.py","line":[1,2],"severity":"high","text":"x"}]}`:     "one",
 	} {
 		v, ok := verdict(text)
 		got := "none"
@@ -526,6 +530,15 @@ func TestReviewerAnswers(t *testing.T) {
 		}
 		if got != want {
 			t.Errorf("%q: %s, wanted %s", text, got, want)
+		}
+	}
+}
+
+func TestReviewLines(t *testing.T) {
+	for line, want := range map[string]int{`12`: 12, `"12"`: 12, `"245-250"`: 245, `"L7"`: 7, `null`: 0, `"the end"`: 0, `[3]`: 0, `-1`: 0, `1.5`: 1, `99999999999999999999`: math.MaxInt} {
+		v, ok := verdict(`{"complete":true,"findings":[{"file":"a","line":` + line + `,"severity":"high","text":"x"}]}`)
+		if !ok || len(v.Findings) != 1 || v.Findings[0].Line != want || v.Findings[0].File != "a" || v.Findings[0].Severity != "high" {
+			t.Errorf("%s: %+v %v", line, v, ok)
 		}
 	}
 }

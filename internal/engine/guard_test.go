@@ -117,6 +117,13 @@ func TestAnUnfinishedReviewNeedsAReason(t *testing.T) {
 	w.blocked(w.task("write x.txt 1"), "The review did not finish. I could not read all of it.")
 }
 
+// What the reviewer did say is shown, or nobody can tell what to put right.
+func TestAnUnclearReviewIsQuoted(t *testing.T) {
+	w := newWorld(t, plainSettings)
+	w.agent.verdict = func(string) string { return "Looks fine to me,\nship it." }
+	w.blocked(w.task("write x.txt 1"), `The review did not finish. The reviewer gave no clear answer. It ended with: "I read it. Looks fine to me, ship it."`)
+}
+
 func TestAReviewerThatChangesFilesDoesNotCount(t *testing.T) {
 	for how, do := range map[string]func(dir string){
 		"changed": func(dir string) { os.WriteFile(filepath.Join(dir, "x.txt"), []byte("2\n"), 0o644) },

@@ -44,6 +44,7 @@ func realProgram(t *testing.T, name string) (home string) {
 // step is what the pretend model says next: words, or one tool call.
 type step struct {
 	text string
+	in   string // the group its tool is in
 	tool string
 	args map[string]any
 }
@@ -54,6 +55,7 @@ type pretend struct {
 	steps []step
 	asked []string // every request body
 	fail  int      // answer with this HTTP status instead
+	helps string   // a conversation with this job and no steps yet is a helper's: it gets a short answer
 }
 
 func newPretend(t *testing.T, steps ...step) *pretend {
@@ -108,7 +110,11 @@ func (m *pretend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	s := step{text: "A title"}
 	if b := string(body); strings.Contains(b, "exec_command") || strings.Contains(b, "run_shell_command") || strings.Contains(b, "run_terminal_command") {
-		s = m.next() // the main conversation, not a side job such as naming it
+		if m.helps != "" && strings.Contains(b, m.helps) && !strings.Contains(b, "function_call_output") {
+			s = step{text: "The helper is done."}
+		} else {
+			s = m.next() // the main conversation, not a side job such as naming it
+		}
 	}
 	args, _ := json.Marshal(s.args)
 	id := fmt.Sprintf("call_%d", len(m.asked))
@@ -117,6 +123,9 @@ func (m *pretend) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		item := j{"type": "message", "role": "assistant", "id": "msg" + id, "content": []j{{"type": "output_text", "text": s.text, "annotations": []any{}}}}
 		if s.tool != "" {
 			item = j{"type": "function_call", "id": "fc" + id, "call_id": id, "name": s.tool, "arguments": string(args)}
+			if s.in != "" {
+				item["namespace"] = s.in
+			}
 			if s.args["patch"] != nil {
 				item = j{"type": "custom_tool_call", "id": "ct" + id, "call_id": id, "name": s.tool, "input": s.args["patch"]}
 			}
@@ -281,6 +290,26 @@ func TestPretendCodexLimitAndReadonly(t *testing.T) {
 	}
 	if got = drive(t, codex{}, core.AgentSpec{Dir: dir, Prompt: "x", Resume: "11111111-1111-4111-8111-111111111111"}, nil, nil); got.res.Kind != "crashed" || !strings.Contains(got.res.Err, "earlier conversation") {
 		t.Errorf("%+v", got.res)
+	}
+}
+
+// Codex can start helpers of its own, and tells about them in the same stream. Only its own turn ends the work, and only
+// its own words are the answer.
+func TestPretendCodexHelper(t *testing.T) {
+	answer := `{"complete":true,"summary":"fine","findings":[]}`
+	m := newPretend(t, step{tool: "spawn_agent", in: "multi_agent_v1", args: map[string]any{"message": "Read only greet.py"}}, sh("sleep 2"), step{text: answer})
+	m.helps = "Read only greet.py"
+	pretendCodex(t, m)
+	shape := `{"type":"object","additionalProperties":false,"required":["complete"],"properties":{"complete":{"type":"boolean"}}}`
+	got := drive(t, codex{}, core.AgentSpec{Dir: repo(t), Prompt: "Review", Mode: "readonly", Shape: json.RawMessage(shape)}, nil, nil)
+	if !got.res.OK || got.res.Summary != answer || got.usage.InputTokens != 400 {
+		t.Errorf("%+v", got)
+	}
+	if !m.saw("The helper is done.") && !m.saw("agent_id") {
+		t.Error("no helper was started, so this shows nothing")
+	}
+	if !m.saw(`"additionalProperties":false,"properties":{"complete":{"type":"boolean"}}`) && !m.saw(`"json_schema"`) {
+		t.Error("the shape of the answer was not passed on")
 	}
 }
 

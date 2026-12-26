@@ -52,7 +52,7 @@ func (codex) Start(ctx context.Context, s core.AgentSpec) (core.AgentRun, error)
 	if s.Mode == "auto" {
 		fenced, _ = codexFence(ctx, bin)
 	}
-	r := &codexRun{fenced: fenced, base: newBase(s), rpc: newRPC(p, false), items: map[string]toolCall{}, open: map[string]string{}, done: make(chan codexTurn, 8)}
+	r := &codexRun{fenced: fenced, base: newBase(s), rpc: newRPC(p, false), items: map[string]toolCall{}, open: map[string]string{}, seen: map[string]codexTokens{}, done: make(chan codexTurn, 8)}
 	r.onNotify, r.onAsk, r.onTooLong = r.notice, r.request, func() { r.tooLong(p) }
 	go stopWith(ctx, p, r.Stop)
 	go r.read()
@@ -71,9 +71,9 @@ type codexRun struct {
 	thread, turn string
 
 	items map[string]toolCall
-	open  map[string]string // Codex's request id -> our question id
-	seen  *codexTokens
-	why   codexError // the latest error it reported
+	open  map[string]string      // Codex's request id -> our question id
+	seen  map[string]codexTokens // what each conversation, ours and its helpers', has used
+	why   codexError             // the latest error it reported
 }
 
 type codexTokens struct {
@@ -224,7 +224,11 @@ func (r *codexRun) talk() core.AgentResult {
 		var started struct {
 			Turn codexTurn `json:"turn"`
 		}
-		if err := r.call("turn/start", map[string]any{"threadId": th.Thread.ID, "input": textInput(plain(strings.Join(texts, "\n\n")))}, &started, time.Minute); err != nil {
+		turn := map[string]any{"threadId": th.Thread.ID, "input": textInput(plain(strings.Join(texts, "\n\n")))}
+		if len(r.spec.Shape) > 0 {
+			turn["outputSchema"] = r.spec.Shape
+		}
+		if err := r.call("turn/start", turn, &started, time.Minute); err != nil {
 			return fail(err)
 		}
 		select {
@@ -305,16 +309,25 @@ func (r *codexRun) act(it codexItem) (toolCall, bool) {
 
 func (r *codexRun) notice(method string, params json.RawMessage) {
 	var m struct {
-		Item  codexItem  `json:"item"`
-		Turn  codexTurn  `json:"turn"`
-		Error codexError `json:"error"`
-		Usage struct {
+		Thread string     `json:"threadId"`
+		Item   codexItem  `json:"item"`
+		Turn   codexTurn  `json:"turn"`
+		Error  codexError `json:"error"`
+		Usage  struct {
 			Total codexTokens `json:"total"`
 			Last  codexTokens `json:"last"`
 		} `json:"tokenUsage"`
 		RequestID json.RawMessage `json:"requestId"`
 	}
 	json.Unmarshal(params, &m)
+	r.turnMu.Lock()
+	ours := m.Thread == "" || r.thread == "" || m.Thread == r.thread
+	r.turnMu.Unlock()
+	// Codex can start helpers, whose conversations come in the same stream. What they do is shown and counted, but only
+	// our own conversation says when the work is over and what the answer is.
+	if !ours && (method == "turn/started" || method == "turn/completed" || method == "error" || m.Item.Type == "agentMessage") {
+		return
+	}
 	switch method {
 	case "turn/started":
 		r.setTurn(m.Turn.ID)
@@ -336,13 +349,14 @@ func (r *codexRun) notice(method string, params json.RawMessage) {
 		}
 	case "thread/tokenUsage/updated":
 		t := m.Usage.Total
-		if r.seen == nil { // a resumed thread's total starts from what it had used before
-			r.seen = &codexTokens{t.In - m.Usage.Last.In, t.Out - m.Usage.Last.Out}
+		seen, ok := r.seen[m.Thread]
+		if !ok { // a resumed thread's total starts from what it had used before
+			seen = codexTokens{t.In - m.Usage.Last.In, t.Out - m.Usage.Last.Out}
 		}
 		if r.turnID() != "" { // outside a turn it only repeats what was used before
-			r.usage(max(0, t.In-r.seen.In), max(0, t.Out-r.seen.Out), 0)
+			r.usage(max(0, t.In-seen.In), max(0, t.Out-seen.Out), 0)
 		}
-		r.seen = &t
+		r.seen[m.Thread] = t
 	case "error":
 		r.why = m.Error
 	case "serverRequest/resolved":

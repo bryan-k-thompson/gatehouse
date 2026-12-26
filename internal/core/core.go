@@ -243,13 +243,14 @@ type AgentSpec struct {
 	Dir    string // the task's own copy of the project
 	Prompt string
 	Model  string
-	Mode   string   // ask | auto | readonly
-	Resume string   // the agent's own session id, to carry on after a restart
-	Env    []string // extra; the adapter starts from a cleaned environment
-	System string   // extra instructions
-	Deny   []string // paths the agent must not read, such as Gatehouse's own folder
-	Hide   []string // names of variables the agent must not get, except those its own sign-in needs
-	Checks []string // check commands exactly as on the base branch; in auto these run without asking
+	Mode   string          // ask | auto | readonly
+	Resume string          // the agent's own session id, to carry on after a restart
+	Env    []string        // extra; the adapter starts from a cleaned environment
+	System string          // extra instructions
+	Deny   []string        // paths the agent must not read, such as Gatehouse's own folder
+	Hide   []string        // names of variables the agent must not get, except those its own sign-in needs
+	Shape  json.RawMessage // a JSON schema for the last answer, for agents that can hold themselves to one
+	Checks []string        // check commands exactly as on the base branch; in auto these run without asking
 }
 
 // AgentEvent is one of: Text, Tool, Ask, Usage, Session.

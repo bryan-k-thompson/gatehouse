@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -362,7 +363,12 @@ func (e *Engine) review(ctx context.Context, t *Task) error {
 	r := core.ReviewResult{Head: t.Head, Agent: noAgent, Complete: true, Summary: "Reviews are turned off for this task."}
 	if name != "" {
 		for try := 0; try < 2; try++ {
-			if r, err = e.readChange(ctx, t, p, name, from); err != nil {
+			// The second try goes without a set shape: not every service behind an agent accepts one.
+			shape := reviewShape
+			if try > 0 {
+				shape = nil
+			}
+			if r, err = e.readChange(ctx, t, p, name, from, shape); err != nil {
 				return err
 			}
 			if r.Complete {
@@ -391,7 +397,7 @@ func (e *Engine) review(ctx context.Context, t *Task) error {
 }
 
 // readChange has one agent read the change. Anything short of a clear answer is an incomplete review.
-func (e *Engine) readChange(ctx context.Context, t *Task, p core.Project, name, from string) (core.ReviewResult, error) {
+func (e *Engine) readChange(ctx context.Context, t *Task, p core.Project, name, from string, shape json.RawMessage) (core.ReviewResult, error) {
 	r := core.ReviewResult{Head: t.Head, Agent: name, Findings: []core.Finding{}}
 	fail := func(why string) (core.ReviewResult, error) {
 		r.Complete, r.Summary = false, why
@@ -463,7 +469,7 @@ func (e *Engine) readChange(ctx context.Context, t *Task, p core.Project, name, 
 	defer cancel()
 	mark := e.mark(t.Spec.ID + ".review")
 	defer killMarked(mark, 0)
-	run, err := agent.Start(ctx2, core.AgentSpec{Dir: w.dir, Prompt: prompt, Mode: "readonly", Env: []string{mark}, Hide: e.keptBack(), Deny: e.offLimits(w)})
+	run, err := agent.Start(ctx2, core.AgentSpec{Dir: w.dir, Prompt: prompt, Mode: "readonly", Shape: shape, Env: []string{mark}, Hide: e.keptBack(), Deny: e.offLimits(w)})
 	if err != nil {
 		return fail(sentence(err.Error()))
 	}
@@ -499,7 +505,10 @@ func (e *Engine) readChange(ctx context.Context, t *Task, p core.Project, name, 
 	}
 	v, ok := verdict(last)
 	if !ok {
-		return fail("The reviewer gave no clear answer.")
+		if last = oneLine(last, 300); last == "" {
+			return fail("The reviewer gave no clear answer. It ended without a word.")
+		}
+		return fail("The reviewer gave no clear answer. It ended with: \"" + last + "\"")
 	}
 	left, err := s.broken(ctx, "--others", "--exclude-standard")
 	if ctx.Err() != nil {
@@ -512,6 +521,27 @@ func (e *Engine) readChange(ctx context.Context, t *Task, p core.Project, name, 
 	return v, nil
 }
 
+// reviewShape holds an agent that can be held to it to the answer that verdict reads.
+var reviewShape = json.RawMessage(`{"type":"object","additionalProperties":false,"required":["complete","summary","findings"],"properties":{` +
+	`"complete":{"type":"boolean"},"summary":{"type":"string"},"findings":{"type":"array","items":{"type":"object","additionalProperties":false,` +
+	`"required":["file","line","severity","text"],"properties":{"file":{"type":["string","null"]},"line":{"type":["integer","null"]},` +
+	`"severity":{"type":"string","enum":["high","medium","low"]},"text":{"type":"string"}}}}}}`)
+
+// lineNumber also reads "12" and "12-20", which is how some reviewers write it. A place it cannot read is no place; the
+// finding counts all the same.
+type lineNumber int
+
+func (n *lineNumber) UnmarshalJSON(b []byte) error {
+	text := strings.TrimLeft(string(b), `"L `)
+	end := 0
+	for end < len(text) && text[end] >= '0' && text[end] <= '9' {
+		end++
+	}
+	v, _ := strconv.Atoi(text[:end])
+	*n = lineNumber(v)
+	return nil
+}
+
 // verdict is the last JSON object in the reviewer's final words. It must be whole and of the right shape.
 func verdict(text string) (r core.ReviewResult, ok bool) {
 	end := strings.LastIndexByte(text, '}')
@@ -520,9 +550,12 @@ func verdict(text string) (r core.ReviewResult, ok bool) {
 	}
 	for i := strings.LastIndexByte(text[:end], '{'); i >= 0; i = strings.LastIndexByte(text[:i], '{') {
 		var v struct {
-			Complete *bool           `json:"complete"`
-			Summary  string          `json:"summary"`
-			Findings *[]core.Finding `json:"findings"`
+			Complete *bool  `json:"complete"`
+			Summary  string `json:"summary"`
+			Findings *[]struct {
+				core.Finding
+				Line lineNumber `json:"line"`
+			} `json:"findings"`
 		}
 		if json.Unmarshal([]byte(text[i:end+1]), &v) != nil || v.Complete == nil {
 			continue
@@ -530,12 +563,14 @@ func verdict(text string) (r core.ReviewResult, ok bool) {
 		if v.Findings == nil || *v.Findings == nil {
 			return r, false
 		}
+		r = core.ReviewResult{Complete: *v.Complete, Summary: v.Summary, Findings: []core.Finding{}}
 		for _, f := range *v.Findings {
 			if strings.TrimSpace(f.Text) == "" {
-				return r, false
+				return core.ReviewResult{}, false
 			}
+			f.Finding.Line = int(f.Line)
+			r.Findings = append(r.Findings, f.Finding)
 		}
-		r = core.ReviewResult{Complete: *v.Complete, Summary: v.Summary, Findings: *v.Findings}
 		if !r.Complete && r.Summary == "" {
 			r.Summary = "The reviewer said it could not read the whole change."
 		}
