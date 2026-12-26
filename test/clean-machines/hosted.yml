@@ -1,0 +1,100 @@
+# The newcomer's path on real Mac and Windows machines (and hosted Linux, to compare with run.py).
+#
+# NOT active: hosted runners cost money, Mac ones most. To use it, copy this file to .github/workflows/ and start it by
+# hand. Nothing has been run from this file yet; everything it checks on Mac and Windows is unproven until it has.
+name: clean machines
+on:
+  workflow_dispatch:
+    inputs:
+      times:
+        description: How many times on each system (a list, for example [1,2,3])
+        default: "[1]"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: product } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: go run ./install/release -version 0.0.1 -test -out dist -url http://127.0.0.1:8765
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: dist, retention-days: 1 }
+
+  newcomer:
+    needs: build
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15, macos-15-intel, windows-2022, windows-2025, windows-11-arm, ubuntu-24.04, ubuntu-24.04-arm]
+        time: ${{ fromJSON(inputs.times) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save playwright && npx playwright install chromium
+        shell: bash
+
+      - name: From the install line to a first merged change (Mac, Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          python3 test/clean-machines/releases.py dist 8765 &
+          sleep 1
+          mkdir ~/project && cd ~/project && echo '# Hello' > README.md
+          start=$(date +%s)
+          curl -fsSL http://127.0.0.1:8765/latest/download/install.sh | sh
+          export PATH="$HOME/.local/bin:$PATH"
+          gatehouse up --yes --no-open > ~/up.log 2>&1 &
+          for i in $(seq 120); do grep -q '/open?token=' ~/up.log && break; sleep 0.5; done
+          cat ~/up.log
+          url=$(grep -o 'http://[^ ]*token=[^ ]*' ~/up.log | head -1)
+          commit=$(NODE_PATH="$GITHUB_WORKSPACE/node_modules" node "$GITHUB_WORKSPACE/test/clean-machines/browser.js" "$url" | tail -1)
+          took=$(( $(date +%s) - start ))
+          echo "first merged change after $took seconds" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$commit" = "$(git rev-parse HEAD)" && test "$took" -lt 300
+          gatehouse status --all
+          gatehouse up --no-open | grep -q '/open?token='    # a second one finds the first
+          kill %2; wait %2 || true
+          gatehouse uninstall --yes --delete-history
+          test ! -e ~/.local/bin/gatehouse
+
+      - name: From the install line to a first merged change (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell   # Windows PowerShell 5.1, which every Windows has
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Start-Process python -ArgumentList 'test/clean-machines/releases.py','dist','8765' -NoNewWindow
+          Start-Sleep 2
+          New-Item -ItemType Directory "$HOME\project" | Out-Null
+          Set-Location "$HOME\project"
+          '# Hello' | Set-Content README.md
+          $start = Get-Date
+          Invoke-RestMethod http://127.0.0.1:8765/latest/download/install.ps1 | Invoke-Expression
+          $p = Start-Process gatehouse -ArgumentList 'up','--yes','--no-open' -RedirectStandardOutput "$HOME\up.log" -RedirectStandardError "$HOME\up.err" -PassThru -NoNewWindow
+          foreach ($i in 1..120) { if (Select-String -Quiet '/open\?token=' "$HOME\up.log") { break }; Start-Sleep -Milliseconds 500 }
+          Get-Content "$HOME\up.log", "$HOME\up.err"
+          $url = (Select-String 'http://\S+token=\S+' "$HOME\up.log").Matches[0].Value
+          $env:NODE_PATH = "$env:GITHUB_WORKSPACE\node_modules"
+          $commit = node "$env:GITHUB_WORKSPACE\test\clean-machines\browser.js" $url | Select-Object -Last 1
+          $took = [int]((Get-Date) - $start).TotalSeconds
+          "first merged change after $took seconds" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          if ($commit -ne (git rev-parse HEAD) -or $took -ge 300) { throw 'not merged, or too slow' }
+          gatehouse status --all
+          if (-not ((gatehouse up --no-open) -match '/open\?token=')) { throw 'a second gatehouse did not find the first' }
+          Stop-Process $p.Id
+          gatehouse uninstall --yes --delete-history
+          if (Test-Path "$env:LOCALAPPDATA\Programs\gatehouse\gatehouse.exe") { throw 'uninstall left the program' }
+
+      - name: Tests of the command line
+        shell: bash
+        working-directory: product
+        run: go test ./cmd/gatehouse ./internal/engine ./internal/agent

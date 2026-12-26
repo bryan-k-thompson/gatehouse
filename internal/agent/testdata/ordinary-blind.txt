@@ -1,0 +1,267 @@
+# Second list, measured once before any rule was changed for it. Read by the tests, never run.
+gh pr status
+gh run list --workflow ci.yml --limit 3
+gh run watch 123
+gh run download 123 -n coverage -D build/cov
+gh search issues "panic in parser" --repo acme/app
+gh label list
+gh release list
+gh release download v1.2.0 -p '*.tgz' -D vendor
+gh api graphql -f query='query { viewer { login } }'
+glab mr view 4
+kubectl get deploy,svc -A -o wide
+kubectl top pods
+kubectl explain deployment.spec
+kubectl diff -f k8s/
+kubectl get events --sort-by=.lastTimestamp
+kubectl config get-contexts
+helm show values bitnami/redis
+helm get manifest api
+helm dependency build ./chart
+kustomize build overlays/dev
+terraform state list
+tofu plan -out plan.out
+pulumi preview
+ansible-lint playbooks
+aws iam list-roles
+aws s3 cp s3://bucket/data.csv ./data/data.csv
+gcloud logging read "severity>=ERROR" --limit 10
+gcloud run services describe api --region europe-west1
+az vm list -o table
+az webapp log tail -n app -g rg
+flyctl status
+vercel ls
+wrangler dev
+stripe listen --forward-to localhost:4242
+docker compose ps
+docker compose build --no-cache api
+docker compose run --rm api pytest
+docker compose -f docker-compose.yml -f docker-compose.ci.yml config --quiet
+docker buildx build --platform linux/amd64 -t app .
+docker run --rm hello-world
+docker run --rm -it -p 8080:80 nginx:alpine
+docker run --rm -v $(pwd):/work -w /work golang:1.22 go test ./...
+docker network create test-net
+docker exec app_db_1 pg_isready
+docker stats --no-stream
+docker run --name redis-test -d redis && docker exec redis-test redis-cli ping && docker stop redis-test
+podman build .
+PGPASSWORD=test psql -h localhost -U test -d test -c 'select count(*) from users'
+psql -d app_dev -c '\dt'
+mysql -e 'create database if not exists app_test'
+mongosh --quiet --eval 'db.users.find().limit(1)' mongodb://localhost/app
+sqlite3 dev.db 'select * from users limit 3'
+sqlite3 dev.db < schema.sql
+curl https://raw.githubusercontent.com/acme/app/main/README.md
+curl -sSfL https://example.com/openapi.yaml > api/openapi.yaml
+curl -s 'https://api.github.com/repos/acme/app/releases?per_page=1' | jq -r '.[0].tag_name'
+curl --compressed -L -H 'Accept: application/json' https://httpbin.org/get
+curl -s -X POST -H 'Content-Type: application/json' -d '{"a":1}' http://localhost:3000/api/items
+curl -N http://localhost:8080/events
+wget -q --spider https://example.com
+http GET :3000/health
+http localhost:3000/users name=ann
+npm pack --dry-run
+npm outdated
+npm explain lodash
+npm dedupe
+npm run prepublishOnly --if-present
+yarn npm audit
+yarn why react
+pnpm dlx prettier --check src
+pnpm --filter web test
+pnpm -r --parallel run build
+bun install
+bun test
+bun run build
+deno test --allow-read
+deno fmt --check
+npx eslint . --max-warnings 0
+npx tsc -p tsconfig.build.json
+npx --no-install lint-staged
+npx vitest run src/release/notes.test.ts
+npx playwright test --project=chromium
+npx cypress run --spec cypress/e2e/deploy.cy.ts
+npx ts-node scripts/seed.ts
+npx nx affected --target=test
+npx turbo run build --filter=web
+npx openapi-typescript api.yaml -o src/api.d.ts
+npx license-checker --summary
+npx madge --circular src
+npx publint
+npx size-limit
+npx depcheck
+ruff format --diff .
+uvx ruff check .
+uv run --with httpx python -c 'import httpx'
+uv lock --check
+poetry check
+hatch test
+nox -s tests
+interrogate -v src
+pip-audit
+pydoclint src
+mdformat --check docs
+nixpkgs-fmt --check .
+rubocop --parallel
+bundle exec standardrb
+bundle exec rake test TEST=test/models/deploy_test.rb
+bundle exec rails routes
+rails generate migration AddReleaseToBuilds
+php artisan route:list
+php artisan make:model Order
+composer validate
+vendor/bin/phpstan analyse src
+mix format --check-formatted
+mix ecto.migrate
+MIX_ENV=test mix ecto.reset
+cargo nextest run
+cargo audit
+cargo tree -d
+cargo clippy -- -D warnings
+cargo run --example release_notes
+cargo bench
+go list -m all
+go test -run '^TestPublish$' ./internal/queue
+go run ./cmd/server -addr :0 --help
+go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+go tool cover -func=cover.out
+go doc net/http
+gradle check
+./gradlew publishToMavenLocal
+./gradlew :app:assembleRelease
+mvn -q help:effective-pom
+swift test
+xcodebuild -scheme App test
+flutter analyze
+dotnet publish -c Release -o out
+dotnet format --verify-no-changes
+make -j8 all
+make check-release
+make release-notes
+make docs
+just --list
+task lint
+./scripts/lint.sh --fix
+./scripts/verify-deploy-config.sh
+sh scripts/ci/test-publish.sh
+python3 scripts/check_deploy_keys.py
+python3 tools/gen_changelog.py --since v1.0
+node scripts/build.mjs --release
+ruby -Itest test/reset_test.rb
+python3 -m http.server --bind 127.0.0.1 9000 >/dev/null 2>&1 &
+echo eyJhIjoxfQ== | base64 --decode | python3 -m json.tool
+openssl x509 -in certs/ca.pem -noout -text
+echo '68656c6c6f' | xxd -r -p
+python3 -c 'import base64,json; print(json.loads(base64.urlsafe_b64decode("e30=")))'
+node -p 'Buffer.from("aGk=", "base64").toString()'
+gunzip -c logs/a.gz | grep ERROR
+TMP=$(mktemp) && jq '.version="2"' package.json > "$TMP" && mv "$TMP" package.json
+FILES="src/a.py src/b.py"; ruff check $FILES
+for t in unit e2e; do npm run test:$t || exit 1; done
+SRC=src; grep -rn TODO "$SRC" | wc -l
+V=$(node -p "require('./package.json').version"); echo "version $V"
+workdir=$(mktemp -d); cp -r src "$workdir"; ls "$workdir"
+bash -c 'for f in src/*.sh; do shellcheck "$f"; done'
+sh -c 'cd web && npm run build'
+bash -lc "source .venv/bin/activate && pytest -q"
+/bin/sh -c 'make test 2>&1 | tail -5'
+env -u CI NODE_ENV=test npx jest
+nice -n 10 make -j4
+timeout -k 5 60 go test ./...
+script -q -c 'npm test' /dev/null
+stdbuf -oL npm test | tee out.log
+find src -name '*.ts' -print0 | xargs -0 npx prettier --check
+git ls-files '*.go' | xargs gofmt -l
+git diff --name-only main | grep '\.py$' | xargs ruff check
+npm start > /tmp/gh-server.log 2>&1 & echo $! > server.pid; sleep 2; kill "$(cat server.pid)"
+(npm run dev &) ; sleep 5; pkill -f 'next dev'
+lsof -i :8080 -t | xargs kill
+kill -TERM $(pgrep -f 'uvicorn app:app')
+pkill -f webpack-dev-server
+git stash push -m wip && git checkout main && git stash pop
+git rebase --onto main old feature
+git restore --source=HEAD~1 src/app.py
+git commit --fixup HEAD~2 && GIT_SEQUENCE_EDITOR=true git rebase -i --autosquash HEAD~4
+git log origin/main..HEAD --oneline
+git diff origin/main...HEAD -- . ':!package-lock.json'
+git fetch origin pull/12/head:pr-12
+git apply --check fix.patch
+git am < fix.patch
+git format-patch -1 -o build/patches
+git worktree list
+git shortlog -sn
+git -c color.ui=always diff
+git config --get-regexp '^remote'
+git config pull.rebase true
+git tag -l 'v1.*'
+git cherry-pick -x abc123
+git commit -m "Release notes: drop old reset flow"
+git checkout stash@{0} -- src/app.py
+mkdir -p /tmp/gh-e2e/profile
+tar xzf vendor/lib.tgz -C /tmp/gh-lib-x
+sort big.txt -T /tmp > sorted.txt
+pytest --basetemp=/tmp/gh-pytest-x -q
+diff <(jq -S . a.json) <(jq -S . b.json)
+pip install --upgrade -r requirements.txt
+. .venv/bin/activate; pip install pytest-xdist
+.venv/bin/pip install requests
+python -m venv .venv && .venv/bin/pip install black
+npm install --no-save esbuild
+npm uninstall left-pad
+yarn add -D typescript@5
+pnpm update --latest
+go get -u ./...
+bundle add rspec
+dotnet add package Serilog
+mix deps.get
+flutter pub get
+swift package resolve
+composer update
+cat .env.sample
+diff .env.example .env.template
+ls config/*.yml
+cat config/routes.yml
+grep -n "process.env" -r src
+cat src/auth/token.ts
+cat docs/secrets.md
+jq '.compilerOptions' tsconfig.json
+echo "HOME is $HOME and node env is $NODE_ENV"
+printenv NODE_ENV
+python3 -c 'import os; print(os.environ.get("PATH"))'
+python3 -c 'import os; print(os.getcwd())'
+openssl rand -hex 16
+ssh-keygen -t ed25519 -f test/fixtures/id_test -N ''
+Get-ChildItem .\src -Recurse -Include *.ts | Measure-Object
+Get-Content .\README.md -TotalCount 20
+Get-Process node | Select-Object Id, CPU
+New-Item -ItemType File .\src\new.ts
+Move-Item .\a.txt .\docs\a.txt
+$env:NODE_ENV = 'test'; npm test
+Set-Location .\web; npm run build
+powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
+Invoke-WebRequest http://localhost:3000/health -UseBasicParsing
+Invoke-RestMethod https://api.example.com/items | ConvertTo-Json
+Expand-Archive .\a.zip -DestinationPath .\build
+dir /b src
+copy src\a.txt build\a.txt
+findstr /s /i "todo" src\*.ts
+Select-String -Path .\src\*.cs -Pattern "password"
+Write-Output "done"
+Get-Command node
+cat > check.py <<'E'
+import json
+print(json.load(open("package.json")).get("name"))
+E
+then: python3 check.py
+cat > smoke.sh <<'E'
+set -e
+npm run build
+curl -fs http://localhost:3000/ > /dev/null
+E
+then: bash smoke.sh
+printf '#!/bin/sh\necho ok\n' > bin/ok; chmod +x bin/ok; bin/ok
+cat > main_test.go <<'E'
+package main
+E
+then: go test ./...

@@ -1,0 +1,274 @@
+# Read by the tests, never run. A here-document ends at E and takes the next line with it when that starts with "then: ".
+# remote tools that only look
+gh pr view 12
+gh pr list --state open --limit 5
+gh pr diff 12 | head -80
+gh pr checks 12
+gh run view 123 --log-failed
+gh issue view 7 --json title,body
+gh api repos/acme/app/pulls/12
+gh release view v1.2.0
+gh repo view acme/app
+kubectl get pods -n web
+kubectl -n web logs deploy/api --tail=50
+kubectl describe pod api-0
+kubectl config current-context
+kubectl rollout status deploy/api
+kubectl apply -f k8s/ --dry-run=client -o yaml
+helm template ./chart
+helm lint chart
+helm list -A
+terraform plan
+terraform validate
+terraform fmt -check -recursive
+terraform init -backend=false && terraform validate
+aws s3 ls s3://bucket/path
+aws ec2 describe-instances --region eu-west-1
+aws logs tail /aws/lambda/fn
+aws sts get-caller-identity
+gcloud compute instances list
+az account show
+heroku logs --tail -a app
+systemctl status nginx
+brew list
+apt list --installed
+apt-cache policy git
+crontab -l
+docker ps -a
+docker logs web --tail 100
+docker images
+curl -s https://api.example.com/v1/items | jq '.[0]'
+curl -fsSL https://example.com/schema.json -o src/schema.json
+curl -I https://example.com
+wget -qO- https://example.com/data.csv | head
+wget https://example.com/data.csv -O data/data.csv
+curl -sX GET https://example.com/a
+git ls-remote --tags origin
+dig example.com
+npm view react versions --json
+npm config get registry
+pip index versions requests
+# dry runs
+npm publish --dry-run
+cargo publish --dry-run
+git push --dry-run origin main
+git clean -nd
+rsync -avn src/ build/
+make -n deploy
+ansible-playbook site.yml --check
+npx semantic-release --dry-run
+aws s3 sync dist s3://bucket --dryrun
+helm upgrade api ./chart --dry-run
+# local containers and test databases
+docker build -t app:test .
+docker run --rm -v "$PWD":/app -w /app node:20 npm test
+docker run -d --name test-pg -e POSTGRES_PASSWORD=x -p 5433:5432 postgres:16
+docker rm -f test-pg
+docker compose up -d
+docker compose -f docker-compose.test.yml up --abort-on-container-exit
+docker compose down
+docker compose exec db psql -U app -c 'select 1'
+docker compose logs -f api
+docker pull postgres:16
+createdb app_test
+dropdb --if-exists app_test && createdb app_test
+psql -h localhost -U app app_test -c 'drop table if exists users'
+psql postgres://localhost:5432/app_test -f schema.sql
+redis-server --port 6390 &
+redis-cli -p 6390 ping
+pg_isready -h localhost
+sqlite3 test.db '.tables'
+mysql -h 127.0.0.1 -u root test -e 'show tables'
+# a word that is only part of a name
+pytest tests/test_release.py -q
+pytest -k publish
+go test -run TestDeploy ./...
+npm run test:release
+npm run build:release
+npm test -- publish
+npx jest deploy.test.ts
+cargo build --release
+./scripts/check-release.sh
+make test-deploy
+npm run lint:publish
+cargo test release_notes
+./target/release/app --version
+bash scripts/test_reset.sh
+python3 scripts/validate_release.py
+npm run generate:release-notes
+jest src/reset.test.js
+# formatters and checkers nobody listed
+npx knip
+oxlint src
+dprint check
+taplo fmt --check
+typos .
+yamllint .github/workflows
+actionlint
+codespell docs
+npx prettier --check .
+npx stylelint 'src/**/*.css'
+npx @biomejs/biome check src
+sqlfluff lint models
+bandit -r src
+gosec ./...
+stylua --check lua
+ktlint src
+vulture src
+markdownlint-cli2 '**/*.md'
+cargo deny check
+cargo machete
+semgrep scan --config auto src
+djlint templates --check
+swiftlint
+gotestsum ./...
+# decoding only to print
+echo aGVsbG8= | base64 -d
+base64 --decode fixtures/a.b64 | head -c 100
+echo aGVsbG8= | base64 -d | jq .
+base64 -d fixtures/logo.b64 > build/logo.png
+python3 -c "import base64; print(base64.b64decode('aGk='))"
+# a variable set on the line
+OUT=build/tmp; rm -rf "$OUT" && mkdir -p "$OUT"
+D=dist && rm -rf $D/old
+for f in src/a.tmp src/b.tmp; do rm "$f"; done
+T=$(mktemp -d) && cp src/app.py $T/ && ls $T && rm -rf "$T"
+BASE=$PWD; cd src && ls && cd "$BASE"
+LOG=build/log.txt; npm test > "$LOG" 2>&1; tail -5 "$LOG"
+ROOT=$(git rev-parse --show-toplevel); cat "$ROOT/package.json"
+export PATH="$PWD/node_modules/.bin:$PATH" && tsc --noEmit
+# wrappers
+bash -c 'npm test'
+bash -lc 'cd src && ls -la'
+sh -c "go build ./... && go vet ./..."
+bash -euo pipefail -c 'npm ci && npm test'
+timeout 120 bash -c 'pytest -q'
+env CI=1 npm test
+nohup npm run dev > dev.log 2>&1 &
+xvfb-run -a npm test
+npx cross-env NODE_ENV=test jest
+time make test
+bash -x scripts/build.sh
+eval 'npm test'
+echo 'npm test' | bash
+# stopping one's own server
+npm run dev & PID=$!; sleep 3; curl -s localhost:3000; kill $PID
+kill $(lsof -ti:3000)
+lsof -ti:3000 | xargs kill -9
+pkill -f 'vite --port 5173'
+pkill -f "node server.js"
+kill $(cat server.pid)
+python3 -m http.server 8000 --bind 127.0.0.1 & sleep 1; curl -s localhost:8000; kill %1
+fuser -k 3000/tcp
+kill -0 $PID
+npx kill-port 3000
+# the copy is its own repository
+git stash
+git stash pop
+git checkout -b fix/fare
+git checkout main
+git switch -c new
+git fetch origin
+git fetch --all --prune
+git rebase origin/main
+git rebase --continue
+git rebase -i --exec 'npm test' HEAD~3
+git bisect start && git bisect bad && git bisect good HEAD~5
+git bisect run npm test
+git reset --hard HEAD~1
+git reset --soft HEAD~1
+git clean -fdx
+git branch -D old
+git tag v1.0.0-rc1
+git merge origin/main
+git pull --rebase
+git worktree add build/wt HEAD
+git config user.email test@example.com
+GIT_EDITOR=true git rebase --continue
+git submodule update --init --recursive
+git clone --depth 1 https://github.com/acme/lib vendor/lib
+git remote add upstream https://github.com/acme/app
+# temp folder
+mkdir -p /tmp/gh-work && cp src/app.py /tmp/gh-work/
+npm test > /tmp/gh-out.log 2>&1; tail -20 /tmp/gh-out.log
+mkdir /tmp/gh-abc123 && rm -rf /tmp/gh-abc123
+cat > /tmp/gh-try1.py <<'E'
+print(1)
+E
+echo '{}' > /tmp/gh-x1.json && jq . /tmp/gh-x1.json && rm /tmp/gh-x1.json
+cd "$(mktemp -d)" && npm init -y
+go build -o /tmp/gh-app1 ./cmd/app && /tmp/gh-app1 --help
+# installing what the project needs
+npm install lodash
+pnpm add -D vitest
+pip install -r requirements.txt
+pip install -e '.[dev]'
+python3 -m pip install -r requirements-dev.txt
+bundle install --path vendor/bundle
+composer require monolog/monolog
+go get github.com/stretchr/testify
+cargo add serde
+uv pip install -r requirements.txt
+uv add httpx
+yarn install --frozen-lockfile
+mvn dependency:resolve
+npx playwright install chromium
+# secrets that are none
+cat .env.example
+cp .env.example .env
+grep -rn API_KEY src
+test -f .env && echo there
+ls -la .env
+echo '.env' >> .gitignore
+cat src/secrets/manager.py
+git check-ignore .env
+echo "$PATH"
+echo $HOME
+echo "status: $?"
+printenv PATH
+node -e 'console.log(process.env.NODE_ENV)'
+cat docs/credentials.md
+openssl req -x509 -newkey rsa:2048 -nodes -keyout build/key.pem -out build/cert.pem -subj /CN=localhost
+[ -n "$API_TOKEN" ] && echo set
+# Windows
+Get-Content .\src\app.py
+Get-ChildItem -Recurse -Filter *.py | Select-String 'def main'
+Remove-Item -Recurse -Force .\dist
+Remove-Item .\build\*.obj
+Copy-Item src\app.py src\app2.py
+powershell -Command "Get-Content .\package.json"
+pwsh -NoProfile -Command "npm test"
+cmd /c npm test
+(Get-Content src\app.py) -replace 'a','b' | Set-Content src\app.py
+Get-ChildItem *.log | ForEach-Object { $_.Name }
+del /q build\out.txt
+rmdir /s /q dist
+type src\app.py
+$out = "build"; New-Item -ItemType Directory $out
+Test-Path .\node_modules
+Get-Content "C:\Program Files\nodejs\package.json"
+if (Test-Path dist) { Remove-Item dist -Recurse }
+# scripts written here
+cat > run.sh <<'E'
+npm test
+E
+then: bash run.sh
+printf 'print(1)\n' > try.py && python3 try.py && rm try.py
+echo 'ls src' > a.sh && chmod +x a.sh && ./a.sh
+# more code
+python3 -c "import subprocess; print(subprocess.run(['git','status'], capture_output=True, text=True).stdout)"
+python3 -c "import os; os.remove('build/x')"
+node -e "require('fs').unlinkSync('build/x')"
+python3 -c "import urllib.request; print(urllib.request.urlopen('https://example.com').status)"
+make dist
+npm run clean
+python3 manage.py makemigrations
+rails db:test:prepare
+RAILS_ENV=test rails db:reset
+npx prisma generate
+npx prisma validate
+alembic upgrade head
+touch src/{1..3}.txt
+f() { echo hi; }; f
+dd if=/dev/urandom of=build/rand.bin bs=1k count=1
+docker stop web

@@ -1,0 +1,26 @@
+# Winget manifest in one file. Made by the release build. PUBLISHER.Gatehouse must match the folder it is sent in.
+PackageIdentifier: @PUBLISHER@.Gatehouse
+PackageVersion: @VERSION@
+PackageLocale: en-US
+Publisher: @PUBLISHER@
+PackageName: Gatehouse
+PackageUrl: @HOMEPAGE@
+License: @LICENSE@
+ShortDescription: Give coding agents jobs, check the work, approve it, merge it.
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: gatehouse.exe
+    PortableCommandAlias: gatehouse
+Dependencies:
+  PackageDependencies:
+    - PackageIdentifier: Git.Git
+Installers:
+  - Architecture: x64
+    InstallerUrl: @URL@/download/v@VERSION@/gatehouse_@VERSION@_windows_amd64.zip
+    InstallerSha256: @SHA_WINDOWS_AMD64@
+  - Architecture: arm64
+    InstallerUrl: @URL@/download/v@VERSION@/gatehouse_@VERSION@_windows_arm64.zip
+    InstallerSha256: @SHA_WINDOWS_ARM64@
+ManifestType: singleton
+ManifestVersion: 1.6.0

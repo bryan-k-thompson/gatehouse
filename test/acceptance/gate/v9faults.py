@@ -1,0 +1,30 @@
+"""Faults in the repair of 34e1c2f5."""
+M = "internal/engine/merge.go"; S = "internal/engine/task.go"; ALSO = {}
+A, B, C = "s14_between", "s13_afterwards", "s12_mend s15_halfway"
+F = [(n, 5, M, a, b, g, "up") for n, a, b, g in [
+("no-look-after-move", "		if lookOf(aside) != was {", "		if false && lookOf(aside) != was {", A),
+("changed-is-deleted", "			return e.giveBack(m, name)\n		}\n		if away", "			return os.Remove(aside)\n		}\n		if away", A),
+("beginning-is-deleted", "			if err := stow(m, name, aside); err != nil {\n				return errors.Join(err, e.giveBack(m, name))", "			if err := os.Remove(aside); err != nil {\n				return errors.Join(err, e.giveBack(m, name))", A),
+("kept-not-named", "	for _, dir := range t.Kept {", "	for _, dir := range t.Kept[:0] {", A),
+("kept-not-noted", "	if isDir(m.Kept) && e.task(m.Task) != nil {", "	if false && isDir(m.Kept) && e.task(m.Task) != nil {", A),
+("index-not-told-again", "		if again.Len() == 0 {", "		if again.Len() >= 0 {", "s15_halfway"),
+("what-he-committed-ignored", "	return wanted{theirs: true}", "	return wanted{c.newSHA, c.newMode, c.oldSHA, c.oldMode, c.newSHA, true, false}", "s11_repair s12_mend"),
+("before-ignored", 'ok && had != "" || unseen[c.path] || w.theirs {', 'ok && had == "?" || unseen[c.path] || w.theirs {', B),
+("staged-ignored", " && !slices.Contains(m.Staged, c.path) {", " {", "s12_mend s13_afterwards"),
+("sparse-ignored", 'had != "" || unseen[c.path] || w.theirs {', 'had != "" || w.theirs {', "s15_halfway"),
+("done-ignored-missing", '			if w.file != "" && !m.Done {', '			if w.file != "" {', B),
+("done-ignored-later", " || m.Done && st.ModTime().After(m.Work[0].To):", ":", B),
+("no-giving-back-at-start", "		if err := e.giveBackAll(ctx, m, changes); err != nil {", "		if err := error(nil); err != nil {", "s16_killed_repair"),
+("new-over-existing", "	err := os.Link(from, to)", "	err := os.Rename(from, to)\n	if err == nil {\n		return nil\n	}\n	err = os.Link(from, to)", A),
+("no-room-check", "ok && free+freed < need {", "ok && free+freed < 0 {", "s12_mend"),
+("no-second-try", "		case <-time.After(2 * time.Second):\n		}\n	}\n}\n\n// tryRepair", "		case <-time.After(2 * time.Hour):\n		}\n	}\n}\n\n// tryRepair", "s12_mend s15_halfway"),
+("mode-ignored", " && (mode == w.mode || mode != w.otherMode) || m.Done", " && mode != \"?\" || m.Done", "s12_mend"),
+("beginning-left-there", "			case during && (cutShort(b, right[c.path]) || cutShort(b, wrong[c.path])):", "			case false && (cutShort(b, right[c.path]) || cutShort(b, wrong[c.path])):", C),
+("beginning-any-time", "			case during && (cutShort(b, right[c.path]) || cutShort(b, wrong[c.path])):", "			case (cutShort(b, right[c.path]) || cutShort(b, wrong[c.path])):", A),
+("locks-stay", "	e.clearLocks(ctx, p, m, locks)\n", "", "s11_repair s12_mend"),
+("others-locks-go", "		return err == nil && m.ours(st.ModTime())", "		return err == nil && st != nil", "s11_repair s12_mend"),
+("empty-folders-in-the-way", "	dropEmpty(full) // git", "	// git", "s15_halfway s11_repair"),
+("index-stays", "	if entries.Len() > 0 {", "	if entries.Len() < 0 {", "s11_repair"),
+("attributes-of-now", '	env := []string{"GIT_ATTR_SOURCE=" + commit}', '	env := []string{"GATE_X=" + commit}', B),
+("his-deletion-ignored", 'ok && was == "" && !w.merged {', 'ok && was == "?" && !w.merged {', "s13_afterwards s15_halfway"),
+]]
