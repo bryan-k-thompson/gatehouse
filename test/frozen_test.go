@@ -3,12 +3,31 @@
 package test
 
 import (
+	"net"
 	"os"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 )
+
+var lastPort atomic.Int32
+
+// ownPort is for a board that restarts: with --port 0 every board takes the first free usual port, so another test's
+// board could take this one's place in between. These are below the ports that systems hand out by themselves.
+func ownPort(t *testing.T) string {
+	for range 500 {
+		port := strconv.Itoa(20000 + (os.Getpid()*50+int(lastPort.Add(1)))%10000)
+		if ln, err := net.Listen("tcp", "127.0.0.1:"+port); err == nil {
+			ln.Close()
+			return port
+		}
+	}
+	t.Fatal("no free port")
+	return ""
+}
 
 func TestFrozenMachine(t *testing.T) {
 	type world struct {
@@ -60,7 +79,7 @@ func TestFrozenMachine(t *testing.T) {
 				w := &world{T: t, server: newMachine(t), laptop: newMachine(t)}
 				_ = os.WriteFile(w.laptop.project+"/Makefile", []byte("test:\n\t@sleep 2\n"), 0o644)
 				var line string
-				w.run, line = w.server.start(`Board: http://\S+`, "serve", "--port", "0")
+				w.run, line = w.server.start(`Board: http://\S+`, "serve", "--port", ownPort(t))
 				w.base = strings.TrimPrefix(line, "Board: ")
 				w.p = w.server.team("acme", w.base)
 				w.r, _ = w.laptop.start("Connected to acme", "join", w.base, w.p.code(), "--yes")
