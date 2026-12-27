@@ -26,7 +26,7 @@ You can overrule a check or the second agent, but only with a written reason, wh
 You need Linux, git and [Go](https://go.dev/dl/) 1.27 or newer.
 
 ```sh
-git clone https://github.com/bryankthompson/gatehouse
+git clone https://github.com/bryan-k-thompson/gatehouse
 cd gatehouse
 go build -o gatehouse ./cmd/gatehouse
 cd /path/to/your/project
