@@ -89,7 +89,7 @@ func TestHuntToFix(t *testing.T) {
 	w := huntWorld(t, func(s core.AgentSpec) (string, core.AgentResult) {
 		if s.Mode == "readonly" && strings.Contains(s.Prompt, areas[0].look) {
 			return finds(false,
-				find{"half is a third", "./half.sh", "1", "high", "10 gives 3"},
+				find{"`half` is a third", "./half.sh", "1", "high", "10 gives 3"},
 				find{"the same again", "half.sh", 2, "high", "10 gives 3"},
 				find{"not so", "other.sh", 1, "high", "it is wrong"},
 				find{"no test", "a.txt", 1, "low", "true all the same"},

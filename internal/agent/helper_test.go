@@ -18,7 +18,7 @@ func repo(t *testing.T) string {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "greet.py"), []byte("def greet(name):\n    return 'helo ' + name\n"), 0o644)
 	// As the engine lays it out: the git folder is beside the copy.
-	for _, a := range [][]string{{"init", "-q", "--separate-git-dir=" + dir + ".git"}, {"add", "."}, {"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "start"}} {
+	for _, a := range [][]string{{"init", "-q", "--separate-git-dir=" + dir + ".git"}, {"add", "."}, {"-c", "commit.gpgsign=false", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "start"}} {
 		c := exec.Command("git", a...)
 		c.Dir = dir
 		if out, err := c.CombinedOutput(); err != nil {

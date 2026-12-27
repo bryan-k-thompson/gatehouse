@@ -523,7 +523,7 @@ func (c *chase) add(a area, f found) (n int, err error) {
 	err = c.save(func(t *Task, x *tx) {
 		n = 0
 		for _, y := range (*f.Finds)[:min(len(*f.Finds), 2*perRound)] {
-			bug := core.Bug{Title: oneLine(y.Title, 200), File: oneLine(strings.TrimPrefix(filepath.ToSlash(y.File), "./"), 300), Line: int(y.Line), Severity: grade(y.Severity),
+			bug := core.Bug{Title: heading(y.Title), File: oneLine(strings.TrimPrefix(filepath.ToSlash(y.File), "./"), 300), Line: int(y.Line), Severity: grade(y.Severity),
 				Text: cut(strings.TrimSpace(y.Text), 3000, 0).(string), Area: a.id, State: core.BugNew}
 			if bug.Title == "" || bug.Text == "" || len(t.Hunt.Bugs) >= maxBugs || slices.ContainsFunc(t.Hunt.Bugs, func(o core.Bug) bool {
 				return o.File == bug.File && o.File != "" && o.Line > 0 && bug.Line > 0 && max(o.Line-bug.Line, bug.Line-o.Line) <= 3
@@ -771,7 +771,7 @@ func (c *chase) checkSome(ctx context.Context, name string, runs bool, bugs []co
 				b.State, b.Why, b.Evidence = state, strings.TrimSpace(words+" "+why), ev
 				if state != core.BugAside {
 					b.Severity = grade(r.Severity)
-					if s := oneLine(r.Title, 200); s != "" {
+					if s := heading(r.Title); s != "" {
 						b.Title = s
 					}
 				}
@@ -894,6 +894,9 @@ func (c *chase) prove(ctx context.Context, w tree, r ruling) (ev *core.Evidence,
 	}
 	return x, "", nil
 }
+
+// heading is a bug's title as plain text: it is shown as one, and becomes the title of a task.
+func heading(s string) string { return oneLine(strings.ReplaceAll(s, "`", ""), 200) }
 
 func squeeze(s string) string { return strings.Join(strings.Fields(s), " ") }
 

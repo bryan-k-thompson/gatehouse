@@ -36,6 +36,8 @@ const again = (t) => button('Carry on', () => attempt(() => api.post(`/api/tasks
 
 const LIVE = ['queued', 'working', 'waiting', 'checking', 'review'];
 
+const about = (n) => (n < 1e6 ? `about ${Math.round(n / 1000)} thousand` : `about ${n < 1e7 ? Math.round(n / 1e5) / 10 : Math.round(n / 1e6)} million`);
+
 export function task(route) {
   const id = route.id;
   openTask(id, route.at);
@@ -84,7 +86,7 @@ export function task(route) {
         t.hunt ? h('section', { class: 'hunt-side' }, h('h2', null, t.state === 'found' ? t.reason : 'Where it looks'), areas(t), h('p', { class: 'hint' }, 'A hunt only looks. It changes nothing in your project.')) : gatePanel(t, toFinding),
         (t.head || t.hunt) && h('dl', { class: 'facts' },
           cost && [h('dt', null, 'Cost so far'), h('dd', null, cost.sum), cost.notes.length > 0 && h('dd', { class: 'fact-note', 'data-test': 'cost-note' }, cost.notes.join(' '))],
-          (t.usage?.input_tokens + t.usage?.output_tokens) > 0 && [h('dt', null, 'Words read and written'), h('dd', null, `about ${Math.round((t.usage.input_tokens + t.usage.output_tokens) * 0.75 / 1000).toLocaleString()} thousand`)],
+          (t.usage?.input_tokens + t.usage?.output_tokens) > 0 && [h('dt', null, 'Words read and written'), h('dd', null, about((t.usage.input_tokens + t.usage.output_tokens) * 0.75))],
           t.hunt && [h('dt', null, 'Ends after'), h('dd', null, `${t.hunt.minutes} minutes${t.hunt.usd ? `, or $${t.hunt.usd}` : ''}`)],
           t.head && [h('dt', null, 'Version'), h('dd', null, h('code', null, short(t.head)))],
           t.tries > 1 && [h('dt', null, 'Tries'), h('dd', null, String(t.tries))]),
