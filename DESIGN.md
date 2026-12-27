@@ -11,11 +11,11 @@
 
 `gatehouse up` runs both on 127.0.0.1 for one person. `gatehouse serve` runs a hub for teams. `gatehouse join URL CODE` connects a machine to a hub. The runner always talks to the hub over HTTP, also in `up`, so there is one path to test.
 
-## Folders and who owns them
+## Folders
 
 | Folder | What |
 |---|---|
-| `internal/core` | shared types (the contract). Ask the coordinator before changing |
+| `internal/core` | shared types (the contract between the parts) |
 | `internal/engine` | event log, tasks, task copies, checks, gate, recovery, hub link |
 | `internal/agent` | adapters: claude, codex, gemini, grok, command, demo |
 | `internal/hub` | HTTP API, sign-in, organisations, roles, live stream, record, phone notifications |

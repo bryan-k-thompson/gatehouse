@@ -71,7 +71,7 @@ The old tool is the terminal cockpit Gatehouse replaces. Its files are named her
 | 51 | An agent may not end without reporting to its lead | cockpit_hooks.py:667 | test_cockpit.py:3582 | **drop**: Gatehouse sees the end and the result itself | - |
 | 52 | Hand-over notes between one lead session and the next, used exactly once | cockpit_handoff.py:139 | test_handoff.py:415, 1022 | **drop**: no lead session to hand over; state is in the log | - |
 | 53 | A to-do list, linked to tasks and struck when they merge | cockpit_todo.py | test_merge.py:1224 | **drop**: `queued` tasks cover "next"; anything more is an issue tracker | - |
-| 54 | Read-only research tasks in the main folder | cockpit | test_cockpit.py:1732 | **drop** for now. Used daily by the old owner: the first thing to add back if asked for | - |
+| 54 | Read-only research tasks in the main folder | cockpit | test_cockpit.py:1732 | **drop** for now. Used daily in the old tool: the first thing to add back if asked for | - |
 | 55 | Tabs, colours, pane sizes, messages between tabs | cockpit_panes.py and others | - | **accident** of living in a terminal | - |
 
 ## Read in the code on 26 December

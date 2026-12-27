@@ -6,7 +6,7 @@
 
 This reads the old tool's logs on your machine and prints counts and kinds of differences. It prints no names, titles, paths, commits or messages, changes nothing, and uses no network.
 
-From the `product` folder:
+From the top folder:
 
 ```
 go run ./test/parity/replay -logs FOLDER
