@@ -79,7 +79,7 @@ func proofOf(s core.AgentSpec, id, script, shows string) ruling {
 const halfTest = `got=$(sh half.sh 10); [ "$got" = 5 ] && exit 0; echo "BUG: half of 10 is $got"; exit 1` + "\n"
 
 func needFence(t *testing.T) {
-	if _, ok := agent.Fenced(t.TempDir(), nil, "true"); !ok {
+	if !agent.CanFence() {
 		t.Skip("this machine cannot fence programs in")
 	}
 }
@@ -327,5 +327,90 @@ func TestHuntCheckerRunsOut(t *testing.T) {
 	}
 	if b := w.hub.bugs(id)["half is a third"]; other.Load() == 0 || b.Checker != "fake" {
 		t.Error(other.Load(), b)
+	}
+}
+
+// Many proofs run at the same time, use git, and are programs of their own; none is lost to another.
+func TestHuntManyProofs(t *testing.T) {
+	needFence(t)
+	const n = 8
+	w := huntWorld(t, func(s core.AgentSpec) (string, core.AgentResult) {
+		if s.Mode == "readonly" {
+			var out []find
+			for i := range n {
+				if a := i % len(areas); strings.Contains(s.Prompt, areas[a].look) {
+					out = append(out, find{fmt.Sprint("bug ", i), "half.sh", i*100 + 1, "high", "10 gives 3"})
+				}
+			}
+			return finds(false, out...), core.AgentResult{OK: true}
+		}
+		return ruleOn(s.Prompt, func(id, line string) ruling {
+			r := proofOf(s, id, "#!/bin/sh\nsleep 0.$(( $$ % 5 ))\n[ \"$(git ls-files half.sh)\" = half.sh ] && [ -z \"$(git status --porcelain half.sh)\" ] || exit 2\n"+halfTest, "BUG: half of 10 is 3")
+			os.Chmod(filepath.Join(s.Dir, r.Files[0]), 0o755)
+			r.Command = "./" + r.Files[0]
+			return r
+		}), core.AgentResult{OK: true}
+	})
+	id := w.hunt()
+	if s := w.hub.wait(id, core.Found, core.Failed); s.Reason != fmt.Sprint(n, " bugs proven.") {
+		for _, b := range w.hub.bugs(id) {
+			t.Log(b.Title, b.State, b.Why)
+		}
+		t.Fatal(s)
+	}
+}
+
+// A checker that breaks down says nothing about the finds: they wait until the hunt goes on.
+func TestHuntCheckerBreaks(t *testing.T) {
+	needFence(t)
+	var works atomic.Bool
+	w := huntWorld(t, func(s core.AgentSpec) (string, core.AgentResult) {
+		if s.Mode == "readonly" {
+			if strings.Contains(s.Prompt, areas[0].look) {
+				return finds(false, find{"half is a third", "half.sh", 1, "high", "10 gives 3"}), core.AgentResult{OK: true}
+			}
+			return finds(false), core.AgentResult{OK: true}
+		} else if !works.Load() {
+			return "", core.AgentResult{Err: "the network is down", Kind: "crashed"}
+		}
+		return ruleOn(s.Prompt, func(id, _ string) ruling { return proofOf(s, id, halfTest, "BUG: half") }), core.AgentResult{OK: true}
+	})
+	id := w.hunt()
+	if s := w.hub.wait(id, core.Found, core.Failed); !strings.Contains(s.Reason, "1 find is not checked yet. The checker could not finish: ") || !strings.Contains(s.Reason, "network is down") {
+		t.Fatal(s)
+	}
+	if b := w.hub.bugs(id)["half is a third"]; b.State != core.BugNew {
+		t.Error(b)
+	}
+	works.Store(true)
+	w.hub.cmd("task.retry", id, nil)
+	w.hub.until("it is checked", func() bool { return w.hub.state(id).Reason == "1 bug proven." })
+}
+
+// A hunt looks at what is on the remote now, not at what was fetched last.
+func TestHuntLooksAtTheNewest(t *testing.T) {
+	w, origin := hostedWorld(t)
+	other := t.TempDir()
+	sh(t, other, "git clone -q -b main "+origin+" c && cd c && git config user.name x && git config user.email x@x && echo new > newest.txt && git add -A && git commit -qm newest && git push -q origin HEAD:main")
+	w.stop()
+	var saw atomic.Bool
+	w.agent.hunts = func(s core.AgentSpec) (string, core.AgentResult) {
+		saw.Store(isThere(filepath.Join(s.Dir, "newest.txt")))
+		return finds(false), core.AgentResult{OK: true}
+	}
+	w.start()
+	if s := w.hub.wait(w.hunt(), core.Found, core.Failed); s.State != core.Found || !saw.Load() {
+		t.Error(s, saw.Load())
+	}
+}
+
+// The test of a repaired bug says nothing about the rest of the project.
+func TestEvidenceIsNotAllTests(t *testing.T) {
+	x := &core.Evidence{Command: "sh t.sh"}
+	f := Facts{Head: "a", HeadHasBase: true, Untested: "tests/a.lua", Approval: &core.Approval{Head: "a"},
+		Checks:  required(&Task{Spec: core.TaskSpec{Evidence: x}}, baseInfo{}),
+		Results: []core.CheckResult{{Name: evidenceName, Command: x.Command, Head: "a", OK: true}}}
+	if ok, why := Decide(f); ok || len(why) != 1 || why[0].Code != "no_checks" {
+		t.Error(ok, why)
 	}
 }

@@ -145,6 +145,7 @@ type Evidence struct {
 type EvidenceFile struct {
 	Path string `json:"path"`
 	Text string `json:"text"`
+	Runs bool   `json:"runs,omitempty"` // it is started as a program
 }
 
 type StateChange struct {

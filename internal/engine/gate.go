@@ -40,7 +40,7 @@ func Decide(f Facts) (bool, []Block) {
 	add := func(code string, waivable bool, format string, a ...any) {
 		out = append(out, Block{code, fmt.Sprintf(format, a...), waivable})
 	}
-	if len(f.Checks) == 0 && f.Untested != "" {
+	if f.Untested != "" { // the test of a bug that the change repairs says nothing about the rest
 		add("no_checks", true, "This project has tests (%s), but Gatehouse could not tell how to run them, so nothing has tested the change. Name the command in %s.", oneLine(f.Untested, 200), settingsFile)
 	}
 	for _, c := range f.Checks {

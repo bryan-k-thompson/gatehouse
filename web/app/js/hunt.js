@@ -75,16 +75,17 @@ function aside(t, list, fixed) {
 
 export function areas(t) {
   return h('ul', { class: 'areas', 'aria-label': 'Where it looks' }, t.hunt.areas.map((a) => h('li', { key: a.id, 'data-state': a.state },
-    h('span', { class: 'area-name' }, a.name), h('span', { class: 'dim' }, live(t) || a.state !== 'waiting' ? AREA[a.state] || a.state : 'Not looked at', a.finds > 0 && `, ${count(a.finds, 'find')}`), a.note && h('span', { class: 'dim area-note' }, a.note))));
+    h('span', { class: 'area-name' }, a.name), h('span', { class: 'dim' }, live(t) || a.state === 'done' || a.state === 'cut' ? AREA[a.state] || a.state : a.rounds ? 'Looked through in part' : 'Not looked at', a.finds > 0 && `, ${count(a.finds, 'find')}`), a.note && h('span', { class: 'dim area-note' }, a.note))));
 }
 
 // What an ended hunt has left to do, and the button for it.
 function more(t, open) {
   const unread = t.hunt.areas.filter((a) => a.state !== 'done').length;
-  if ((!open && !unread) || t.state === 'failed') return null;
+  const begun = t.hunt.areas.length > 0;
+  if ((!open && !unread && begun) || t.state === 'failed') return null;
   const also = `up to ${t.hunt.minutes} more minutes${t.hunt.usd ? `, or $${t.hunt.usd} more` : ''}`;
   return h('section', { class: 'bug more-hunt' },
-    h('p', null, [open > 0 && `${count(open, 'find')} ${open === 1 ? 'is' : 'are'} not checked yet, so nobody knows whether ${open === 1 ? 'it is' : 'they are'} true.`, unread > 0 && 'There is more of the project to look at.'].filter(Boolean).join(' ')),
+    h('p', null, [open > 0 && `${count(open, 'find')} ${open === 1 ? 'is' : 'are'} not checked yet, so nobody knows whether ${open === 1 ? 'it is' : 'they are'} true.`, unread > 0 && 'There is more of the project to look at.', !begun && 'It was stopped before it began.'].filter(Boolean).join(' ')),
     open > 0 && h('details', { class: 'steps' }, h('summary', null, 'Show what is not checked'), t.hunt.bugs.filter((b) => b.state === 'new').map((b) => h('p', { key: b.id }, b.title, ' ', where(b)))),
     can('member') && h('div', { class: 'answers' }, button(ui.goingOn ? 'Starting…' : 'Let it go on', busy('goingOn', () => attempt(() => api.post(`/api/tasks/${encodeURIComponent(t.id)}/retry`))), { class: 'btn', disabled: !!ui.goingOn, 'data-test': 'go-on' }), h('span', { class: 'dim' }, also)));
 }

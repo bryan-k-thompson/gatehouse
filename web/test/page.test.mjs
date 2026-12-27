@@ -932,3 +932,14 @@ test('a hunt that ended early says what is left, and goes on', async (t) => {
   assert.equal(await page.locator('.more-hunt').count(), 0);
   await done(page);
 });
+
+test('a hunt that was stopped before it began can be started all the same', async (t) => {
+  const { url } = await hub(t);
+  const page = await open(`${url}/?sample=1&speed=0.05#/new/hunt`);
+  await page.locator('[data-test=start]').click();
+  await page.locator('button', { hasText: 'Stop this hunt' }).click();
+  await page.waitForSelector('.more-hunt >> text=It was stopped before it began.');
+  await page.locator('[data-test=go-on]').click();
+  await page.locator('button', { hasText: 'Stop this hunt' }).waitFor();
+  await done(page);
+});

@@ -46,8 +46,8 @@ A hunt is a task with `hunt: {minutes, usd}` and mode `hunt`, which older machin
 
 - **Look.** One agent per area, all at once, in read-only copies of one pinned commit. Each hands in at most 8 finds a round, is told what is known already, and goes on while it brings something new.
 - **Check.** Another agent, of another make when one here works in a sandbox, gets up to 4 finds and tries to show that they are wrong. For a true one it writes a small test in `gatehouse-proof/<id>/` that fails because of the bug.
-- **Prove.** Gatehouse runs that test itself, twice, in a fresh copy inside its own fence (`agent.Fenced`: no network, nothing writable but the copy, secrets and Gatehouse's folder out of sight). Only if it fails with the words the checker named is the bug `proven`. Anything else that is true is `likely`, with the reason. No fence on this machine: nothing is proven.
-- **Limits.** 60% of the time and money goes into looking, the rest into checking. An agent that nears its share is told to hand in what it has. What is left when the limit is reached stays `new`, and a person can let the hunt go on with as much again.
+- **Prove.** Gatehouse runs that test itself, twice, in a fresh copy inside its own fence (`agent.Fenced`: no network, no sockets in the file system, nothing writable but the copy, secrets and Gatehouse's folder out of sight). Only if it fails with the words the checker named is the bug `proven`. Anything else that is true is `likely`, with the reason. No fence on this machine: nothing is proven.
+- **Limits.** 60% of the time and money goes into looking, the rest into checking. An agent that nears its share is told to hand in what it has. What is left when the limit is reached, or when the checker breaks down, stays `new`, and a person can let the hunt go on with as much again.
 - **Fix.** `POST /api/tasks/{id}/fix` starts an ordinary task per bug. The hub puts the bug's test in the task; the runner adds it to the checks as "the bug is gone", so the change cannot merge while the bug is there.
 
 ## Files on the machine

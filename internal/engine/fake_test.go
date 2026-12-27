@@ -542,7 +542,7 @@ func (w *world) start() {
 	w.t.Helper()
 	agents := map[string]core.Agent{"fake": w.agent}
 	maps.Copy(agents, w.more)
-	e, err := Open(Config{Home: w.home, Name: "box", Version: "test", Agents: agents, BasicEnv: w.basic, Elsewhere: w.taken,
+	e, err := Open(Config{Home: w.home, Name: "box", Version: "test", Agents: agents, Breather: time.Millisecond, BasicEnv: w.basic, Elsewhere: w.taken,
 		Log: slog.New(slog.NewTextHandler(testLog{w.t}, nil))})
 	if err != nil {
 		w.t.Fatal(err)

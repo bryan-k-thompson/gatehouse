@@ -553,7 +553,7 @@ export function createSample({ many = 0, speed = 1, scene = '', talk = 0, lines 
       if (!b.prompt?.trim() && !b.title) throw new ApiError('Say what should be done first.', 'empty', 400);
       const t = make({ ...b, base: b.base || 'main', runner: PROJECTS.find((p) => p.id === b.project)?.runner });
       if (b.hunt) {
-        t.hunt = { ...b.hunt, areas: AREAS.map((a) => area(a, 'waiting')), bugs: [] };
+        t.hunt = { ...b.hunt, areas: [], bugs: [] };
         emit(t, 'task.created', { ...b }, user());
         note(t, 'started', user());
         runHunt(t);

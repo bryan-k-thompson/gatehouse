@@ -94,6 +94,16 @@ func (e *Engine) prepareHunt(ctx context.Context, t *Task) error {
 		if err != nil {
 			return err
 		}
+		if b.hosted { // the newest base is on the remote; without it, the last one we saw has to do
+			quick, cancel := context.WithTimeout(ctx, 20*time.Second)
+			if err := e.fetchBase(quick, p, b); err != nil {
+				e.log.Warn("The remote could not be reached, so a hunt looks at an older "+b.name+".", "task", t.Spec.ID, "error", err)
+			}
+			cancel()
+			if b, err = e.base(ctx, p, t); err != nil {
+				return err
+			}
+		}
 		at = b.tip
 	}
 	if err := e.pin(ctx, p, t.Spec.ID, at); err != nil {
@@ -133,7 +143,9 @@ type chase struct {
 	taken   map[string]bool // bugs that a checker has now
 	halt    string          // no agent of this kind can go on, and why
 	stop    context.CancelFunc
-	own     bool // the other brand's agent could not go on, so the hunt's own kind does the checking
+	sour    string  // why some finds could not be checked
+	booked  float64 // spent on looking, and set aside for those who look now
+	own     bool    // the other brand's agent could not go on, so the hunt's own kind does the checking
 }
 
 func (e *Engine) hunt(ctx context.Context, t *Task) error {
@@ -148,6 +160,7 @@ func (e *Engine) hunt(ctx context.Context, t *Task) error {
 	c := &chase{whole: ctx, e: e, t: t, p: p, b: b, ticked: time.Now(), taken: map[string]bool{}}
 	c.more = sync.NewCond(&c.mu)
 	c.limit, c.most = t.limits()
+	c.booked = t.Hunt.Looks
 	left := c.limit - t.Hunt.Used
 	if left <= 0 {
 		return c.finish(ctx)
@@ -254,16 +267,16 @@ func (c *chase) end(why string) {
 //
 // After most of the time it has, or after spending usd, it is told to hand in what it has; an agent that was cut off
 // would leave nothing.
-func (c *chase) ask(ctx context.Context, name, as string, usd float64, s core.AgentSpec) (last string, res core.AgentResult, err error) {
+func (c *chase) ask(ctx context.Context, name, as string, usd float64, s core.AgentSpec) (last string, res core.AgentResult, spent float64, err error) {
 	// Hunts leave part of the machine to other work, however many of them there are.
 	select {
 	case c.e.huntSlots <- struct{}{}:
 		defer func() { <-c.e.huntSlots }()
 	case <-ctx.Done():
-		return "", res, ctx.Err()
+		return "", res, 0, ctx.Err()
 	}
 	if err := c.e.takeSlot(ctx, c.t); err != nil {
-		return "", res, err
+		return "", res, 0, err
 	}
 	defer c.e.freeSlot()
 	ctx, cancel := context.WithTimeout(ctx, oneLook)
@@ -274,7 +287,7 @@ func (c *chase) ask(ctx context.Context, name, as string, usd float64, s core.Ag
 	s.Deny = c.e.offLimits(tree{dir: s.Dir})
 	run, err := c.e.cfg.Agents[name].Start(ctx, s)
 	if err != nil {
-		return "", core.AgentResult{Err: sentence(err.Error()), Kind: "crashed"}, ctx.Err()
+		return "", core.AgentResult{Err: sentence(err.Error()), Kind: "crashed"}, 0, ctx.Err()
 	}
 	defer context.AfterFunc(ctx, run.Stop)()
 	who := core.Actor{Type: "agent", ID: name, Name: as}
@@ -282,7 +295,12 @@ func (c *chase) ask(ctx context.Context, name, as string, usd float64, s core.Ag
 	var once sync.Once
 	enough := func() {
 		once.Do(func() {
-			go run.Send("Stop here and start nothing new. Give your answer now, in the form you were told, with what you know so far. You may be asked to go on later.")
+			const now = "Stop here and start nothing new. Give your answer now, in the form you were told, with what you know so far. You may be asked to go on later."
+			if r, ok := run.(interface{ Hurry(string) error }); ok { // one that would only read it when it is through
+				go r.Hurry(now)
+			} else {
+				go run.Send(now)
+			}
 		})
 	}
 	soon := handIn
@@ -290,7 +308,6 @@ func (c *chase) ask(ctx context.Context, name, as string, usd float64, s core.Ag
 		soon = min(soon, time.Until(at)*3/4)
 	}
 	defer time.AfterFunc(soon, enough).Stop()
-	spent := 0.0
 	for ev := range run.Events() {
 		if ev.Text != "" {
 			last = ev.Text
@@ -322,27 +339,40 @@ func (c *chase) ask(ctx context.Context, name, as string, usd float64, s core.Ag
 		}
 	}
 	if broken != nil {
-		return "", res, broken
+		return "", res, spent, broken
 	}
 	res = run.Result()
 	if res.Summary != "" {
 		last = res.Summary
 	}
-	return last, res, ctx.Err()
+	return last, res, spent, ctx.Err()
 }
 
 const checking = "checker"
 
-// money gives what one agent may spend before it has to hand in; 0 means that there is no limit.
-func (c *chase) money(looks bool) float64 {
+// book sets money aside for one who looks. ok is false when too little is left for another look.
+func (c *chase) book() (usd float64, ok bool) {
+	if c.most == 0 {
+		return 0, true
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	all := c.most * lookShare
+	usd = min(all/float64(len(areas)), all-c.booked)
+	if usd < all/20 {
+		return 0, false
+	}
+	c.booked += usd
+	return usd, true
+}
+
+// money gives what one checker may spend before it has to hand in; 0 means that there is no limit.
+func (c *chase) money() float64 {
 	most := c.most
 	if most == 0 {
 		return 0
 	}
 	h := c.e.task(c.t.Spec.ID).Hunt
-	if looks {
-		return max(0.02*most, min(most*lookShare/float64(len(h.Areas)), most*lookShare-h.Looks))
-	}
 	return max(0.02*most, (most-h.USD)/3)
 }
 
@@ -398,10 +428,17 @@ func (c *chase) look(ctx context.Context, w tree, i int, fixes string) error {
 	bad := 0
 	for {
 		now := c.e.task(c.t.Spec.ID).Hunt
+		usd, ok := c.book()
+		if !ok {
+			return set("cut", unread, 0, false)
+		}
 		if err := set("looking", "", 0, false); err != nil {
 			return err
 		}
-		last, res, err := c.ask(ctx, c.t.Spec.Agent, a.name, c.money(true), core.AgentSpec{Dir: w.dir, Prompt: c.lookPrompt(a, now, fixes), Model: c.t.Spec.Model, Mode: "readonly", Shape: findShape})
+		last, res, cost, err := c.ask(ctx, c.t.Spec.Agent, a.name, usd, core.AgentSpec{Dir: w.dir, Prompt: c.lookPrompt(a, now, fixes), Model: c.t.Spec.Model, Mode: "readonly", Shape: findShape})
+		c.mu.Lock()
+		c.booked += cost - usd
+		c.mu.Unlock()
 		if errors.Is(err, errMoved) || errors.Is(err, errSeen) {
 			return err
 		}
@@ -424,11 +461,8 @@ func (c *chase) look(ctx context.Context, w tree, i int, fixes string) error {
 			return err
 		}
 		now = c.e.task(c.t.Spec.ID).Hunt
-		rounds, out := now.Areas[i].Rounds+1, c.most > 0 && now.Looks >= c.most*lookShare
+		rounds := now.Areas[i].Rounds + 1
 		// It goes on for as long as it brings something new.
-		if out && n > 0 && f.More {
-			return set("cut", unread, n, true)
-		}
 		if n == 0 || !f.More || rounds >= maxRounds*(1+now.More) || len(now.Bugs) >= maxBugs {
 			return set("done", "", n, true)
 		}
@@ -616,7 +650,7 @@ func (c *chase) check(ctx context.Context) error {
 			return nil
 		}
 		for try := 0; len(bugs) > 0; try++ {
-			left, err := c.checkSome(ctx, name, runs, bugs)
+			left, sour, err := c.checkSome(ctx, name, runs, bugs)
 			if err != nil {
 				return err
 			}
@@ -626,17 +660,19 @@ func (c *chase) check(ctx context.Context) error {
 			if ctx.Err() != nil {
 				return nil
 			}
-			if bugs = left; len(bugs) > 0 && try > 0 {
-				if err := c.save(func(t *Task, x *tx) {
-					for _, b := range bugs {
-						c.rule(t, x, name, b.ID, func(b *core.Bug) {
-							b.State, b.Why = core.BugAside, "Not checked: the checker gave no clear answer about it."
-						})
-					}
-				}); err != nil {
-					return err
+			bugs = left
+			if len(bugs) > 0 && try > 0 { // they stay new, for when the hunt goes on
+				c.mu.Lock()
+				c.sour = either(sour, "the checker gave no clear answer.")
+				c.mu.Unlock()
+				break
+			}
+			if sour != "" && len(bugs) > 0 { // perhaps it passes
+				select {
+				case <-time.After(c.e.breather()):
+				case <-ctx.Done():
+					return nil
 				}
-				bugs = nil
 			}
 		}
 	}
@@ -652,44 +688,50 @@ func (c *chase) rule(t *Task, x *tx, by, id string, fn func(b *core.Bug)) {
 	}
 }
 
-// checkSome has one agent check a few bugs, and gives those it said nothing clear about.
-func (c *chase) checkSome(ctx context.Context, name string, runs bool, bugs []core.Bug) (left []core.Bug, err error) {
+// checkSome has one agent check a few bugs, and gives those it said nothing clear about. sour is what went wrong, if
+// something did.
+func (c *chase) checkSome(ctx context.Context, name string, runs bool, bugs []core.Bug) (left []core.Bug, sour string, err error) {
 	w, err := c.e.addTree(ctx, c.p, scratch(c.t, "prove"), "", c.t.Fork)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, nil
+			return nil, "", nil
 		}
-		return nil, err
+		return nil, "", err
 	}
 	defer removeTree(w)
 	mode := "readonly"
 	if runs {
 		mode = "auto"
-		c.e.furnishCopy(ctx, c.p, c.t, c.b.s.Checks, w)
+		if err := c.e.furnishCopy(ctx, c.p, c.t, c.b.s.Checks, w); err != nil {
+			return bugs, err.Error(), nil
+		}
 	}
 	var commands []string
 	for _, k := range c.b.s.Checks {
 		commands = append(commands, k.Command)
 	}
-	last, res, err := c.ask(ctx, name, checking, c.money(false), core.AgentSpec{Dir: w.dir, Prompt: c.checkPrompt(bugs, runs), Mode: mode, Shape: checkShape, Checks: commands})
+	last, res, _, err := c.ask(ctx, name, checking, c.money(), core.AgentSpec{Dir: w.dir, Prompt: c.checkPrompt(bugs, runs), Mode: mode, Shape: checkShape, Checks: commands})
 	if errors.Is(err, errMoved) || errors.Is(err, errSeen) {
-		return nil, err
+		return nil, "", err
 	}
 	if ctx.Err() != nil {
-		return nil, nil
+		return nil, "", nil
 	}
 	if spent(res) && name != c.t.Spec.Agent {
 		c.mu.Lock()
 		c.own = true
 		c.mu.Unlock()
-		return bugs, nil
+		return bugs, "", nil
 	}
 	if c.tired(res) {
-		return nil, nil
+		return nil, "", nil
+	}
+	if err != nil || !res.OK {
+		return bugs, either(sentence(res.Err), "the checker stopped before it was through."), nil
 	}
 	var v checked
-	if err != nil || !res.OK || !lastObject(last, func(b []byte) bool { v = checked{}; return json.Unmarshal(b, &v) == nil && v.Verdicts != nil }) {
-		return bugs, nil
+	if !lastObject(last, func(b []byte) bool { v = checked{}; return json.Unmarshal(b, &v) == nil && v.Verdicts != nil }) {
+		return bugs, "", nil
 	}
 	for _, b := range bugs {
 		k := slices.IndexFunc(*v.Verdicts, func(r ruling) bool { return strings.TrimSpace(r.ID) == b.ID })
@@ -706,9 +748,9 @@ func (c *chase) checkSome(ctx context.Context, name string, runs bool, bugs []co
 			if runs {
 				var note string
 				if ev, note, err = c.prove(ctx, w, r); ctx.Err() != nil {
-					return nil, nil
+					return nil, "", nil
 				} else if err != nil {
-					return nil, err
+					return nil, "", err
 				}
 				if ev != nil {
 					state = core.BugProven
@@ -735,23 +777,38 @@ func (c *chase) checkSome(ctx context.Context, name string, runs bool, bugs []co
 				}
 			})
 		}); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 	}
-	return left, nil
+	return left, "", nil
+}
+
+// breather is the pause before an agent that broke down is asked again.
+func (e *Engine) breather() time.Duration {
+	if e.cfg.Breather > 0 {
+		return e.cfg.Breather
+	}
+	return 20 * time.Second
 }
 
 // furnishCopy installs the project's packages in a copy, the way its checks do, so that its tests can run there.
-func (e *Engine) furnishCopy(ctx context.Context, p core.Project, t *Task, checks []core.Check, w tree) {
+func (e *Engine) furnishCopy(ctx context.Context, p core.Project, t *Task, checks []core.Check, w tree) error {
 	for _, k := range checks {
 		if k.Name != "install" {
 			continue
 		}
 		env, _, secrets := e.checkEnv(os.Environ())
-		if r := runCheck(ctx, w.dir, append(env, e.mark(t.Spec.ID+".check"), "CI=true", "GATEHOUSE_PROJECT="+p.Path), k, "", secrets); !r.OK {
+		mark := e.mark(t.Spec.ID + ".check-" + newID())
+		r := runCheck(ctx, w.dir, append(env, mark, "CI=true", "GATEHOUSE_PROJECT="+p.Path), k, "", secrets)
+		killMarked(mark, 0)
+		if !r.OK {
 			e.log.Warn("The project's packages could not be installed in a copy.", "task", t.Spec.ID, "output", oneLine(r.Tail, 300))
 		}
+		if err := agent.OwnFiles(w.dir); err != nil {
+			return fmt.Errorf("the project's packages could not be made ready in a copy: %w", err)
+		}
 	}
+	return nil
 }
 
 func (c *chase) checkPrompt(bugs []core.Bug, runs bool) string {
@@ -764,7 +821,7 @@ func (c *chase) checkPrompt(bugs []core.Bug, runs bool) string {
 			"Then make sure that it would pass if the code were right: change the code in your folder for a moment, run it again, and put the code back.\n" +
 			"- It goes through the project's own code, the way real use does. It must not copy that code or stand in for the part that is wrong.\n" +
 			"- It says what is wrong in a line of its own, such as: BUG: refund of 0.10 gave 0.09.\n" +
-			"- It needs no network, asks nobody, ends by itself within a minute, writes only in its own folder or the temporary one, and fails every time. If it depends on timing, have it try often enough.\n" +
+			"- It needs no network and no sockets, asks nobody, ends by itself within a minute, writes only in its own folder or the temporary one, and fails every time. If it depends on timing, have it try often enough.\n" +
 			"- It must not assume the path of your folder: it will be run from the top folder of another copy.\n" +
 			"- Its command ends with a code other than 0 while the bug is there, and with 0 when it is gone.\n")
 		if len(c.b.s.Checks) > 0 {
@@ -872,7 +929,7 @@ func readEvidence(dir string, names []string) (out []core.EvidenceFile, err erro
 			return nil, fmt.Errorf("the test's file %s could not be read.", oneLine(n, 100))
 		}
 		if !slices.ContainsFunc(out, func(f core.EvidenceFile) bool { return f.Path == n }) {
-			out = append(out, core.EvidenceFile{Path: n, Text: strings.ToValidUTF8(string(b), "")})
+			out = append(out, core.EvidenceFile{Path: n, Text: strings.ToValidUTF8(string(b), ""), Runs: st.Mode()&0o100 != 0})
 		}
 	}
 	return out, nil
@@ -889,21 +946,24 @@ func (e *Engine) runEvidence(ctx context.Context, p core.Project, t *Task, commi
 		return r, err
 	}
 	defer removeTree(w)
-	e.furnishCopy(ctx, p, t, checks, w)
-	if err := writeEvidence(w.dir, x); err != nil {
+	err = e.furnishCopy(ctx, p, t, checks, w)
+	if err == nil {
+		err = writeEvidence(w.dir, x)
+	}
+	if err != nil {
 		r.NotRun = sentence(err.Error())
 		return r, nil
 	}
-	args, ok := agent.Fenced(w.dir, append(e.offLimits(w), w.admin), x.Command)
-	if !ok {
+	if !agent.CanFence() {
 		r.NotRun = "This machine cannot run a test that an agent wrote without letting it reach the rest of the machine."
 		return r, nil
 	}
-	mark := e.mark(t.Spec.ID + ".check")
+	mark := e.mark(t.Spec.ID + ".check-" + newID()) // other tests of this hunt run at the same time
 	defer killMarked(mark, 0)
 	env, _, secrets := e.checkEnv(os.Environ())
 	env = append(env, mark, "CI=true", "GATEHOUSE_PROJECT="+p.Path)
-	r = runProgram(ctx, w.dir, env, core.Check{Name: evidenceName, Command: x.Command, Timeout: int(proofLimit.Seconds())}, commit, secrets, args)
+	r = runProgram(ctx, w.dir, env, core.Check{Name: evidenceName, Command: x.Command, Timeout: int(proofLimit.Seconds())}, commit, secrets,
+		agent.Fence{Dir: w.dir, Hide: e.offLimits(w), Show: []string{w.admin}, Command: x.Command}) // builds and tests ask git about the copy
 	return r, ctx.Err()
 }
 
@@ -931,7 +991,11 @@ func writeEvidence(dir string, x *core.Evidence) error {
 			return err
 		}
 		root.Remove(f.Path)
-		if err := root.WriteFile(f.Path, []byte(f.Text), 0o644); err != nil {
+		mode := fs.FileMode(0o644)
+		if f.Runs {
+			mode = 0o755
+		}
+		if err := root.WriteFile(f.Path, []byte(f.Text), mode); err != nil {
 			return err
 		}
 	}
@@ -942,7 +1006,7 @@ func writeEvidence(dir string, x *core.Evidence) error {
 
 func (c *chase) finish(ctx context.Context) error {
 	c.mu.Lock()
-	halt := c.halt
+	halt, sour := c.halt, c.sour
 	c.mu.Unlock()
 	return c.save(func(t *Task, x *tx) {
 		h := t.Hunt
@@ -980,6 +1044,8 @@ func (c *chase) finish(ctx context.Context) error {
 		}
 		if halt != "" {
 			said += " " + halt
+		} else if sour != "" && n[core.BugNew] > 0 {
+			said += " The checker could not finish: " + sour
 		}
 		if len(h.Bugs) == 0 && !slices.ContainsFunc(h.Areas, func(a core.Area) bool { return a.State == "done" || a.Rounds > 0 }) { // nobody got anywhere
 			why := halt

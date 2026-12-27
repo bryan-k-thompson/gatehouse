@@ -114,7 +114,7 @@ function huntForm() {
       where(p, m, agents, usable),
       h('div', null, h('span', { class: 'label' }, 'How long'), choice('How long', TIMES.map(([v, label]) => ({ value: v, label, note: v < 60 ? `up to ${v} minutes` : `up to ${v / 60} hours` })), ui.minutes, (v) => set('minutes', v))),
       h('div', null, h('span', { class: 'label' }, 'Stop when it has used'), choice('Stop when it has used', LIMITS.map(([v, label]) => ({ value: v, label })), ui.usd, (v) => set('usd', v)),
-        h('p', { class: 'hint' }, 'At pay-as-you-go prices. On a plan it uses up that much of your plan. Agents that do not say what they cost are not counted.')),
+        h('p', { class: 'hint' }, 'At pay-as-you-go prices. On a plan it uses up that much of your plan. $5 is enough for a small project; a large one needs more. Agents that do not say what they cost are not counted.')),
       chosen && !chosen.sandboxed && h('div', { class: 'fix' }, h('span', null, `${m?.name || 'That machine'} cannot seal off ${agentName(chosen.name)}'s commands yet, so finds can be read and judged there, but not proven.`), chosen.sandbox_fix && [' To have them proven, run this there:', copyable(chosen.sandbox_fix)]),
       h('details', { class: 'more' }, h('summary', null, 'More choices'), model(), second('Finds checked by', 'Best is an agent of another make than the one that looks.', usable))),
     h('div', { class: 'job-go' },

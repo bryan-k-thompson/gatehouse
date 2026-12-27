@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"gatehouse/internal/agent"
 	"gatehouse/internal/core"
 )
 
@@ -319,11 +320,11 @@ func (e *Engine) runChecks(ctx context.Context, t *Task, commit string, checks [
 }
 
 func runCheck(ctx context.Context, dir string, env []string, c core.Check, commit string, secrets []string) core.CheckResult {
-	return runProgram(ctx, dir, env, c, commit, secrets, nil)
+	return runProgram(ctx, dir, env, c, commit, secrets, agent.Fence{})
 }
 
-// runProgram runs a check, or in its place the program in args.
-func runProgram(ctx context.Context, dir string, env []string, c core.Check, commit string, secrets, args []string) (r core.CheckResult) {
+// runProgram runs a check, in the fence if there is one.
+func runProgram(ctx context.Context, dir string, env []string, c core.Check, commit string, secrets []string, fence agent.Fence) (r core.CheckResult) {
 	r = core.CheckResult{Name: c.Name, Command: c.Command, Head: commit}
 	limit := checkTimeout
 	if c.Timeout > 0 {
@@ -333,8 +334,15 @@ func runProgram(ctx context.Context, dir string, env []string, c core.Check, com
 	defer cancel()
 	out := &tail{max: 8 << 10, secrets: secrets}
 	cmd := shell(inner, dir, env, c.Command)
-	if len(args) > 0 {
+	if fence.Dir != "" {
+		args := fence.Args()
 		cmd = startable(inner, dir, env, args[0], args[1:]...)
+		done, err := fence.Attach(cmd)
+		defer done()
+		if err != nil {
+			r.NotRun = sentence(err.Error())
+			return r
+		}
 	}
 	cmd.Stdout, cmd.Stderr = out, out
 	start := time.Now()

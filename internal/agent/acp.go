@@ -197,14 +197,35 @@ type acpRun struct {
 	id   string // session
 	paid float64
 
-	refused []string // guarded by base.mu, like the next two
-	words   bool     // the person wrote something with a refusal
-	replay  bool     // old messages of a loaded session are not news
+	hurry   string // what it is to answer now; guarded by base.mu, like the next three
+	refused []string
+	words   bool // the person wrote something with a refusal
+	replay  bool // old messages of a loaded session are not news
 
 	calls map[string]toolCall
 }
 
 func (r *acpRun) Send(text string) error { return r.more.add(text) }
+
+// Hurry ends what the agent does now and has it answer text at once. What is sent only waits until it is through.
+func (r *acpRun) Hurry(text string) error {
+	r.base.mu.Lock()
+	id := r.id
+	r.hurry = text
+	r.base.mu.Unlock()
+	if id == "" { // it has not begun
+		return r.Send(text)
+	}
+	return r.notify("session/cancel", map[string]any{"sessionId": id})
+}
+
+func (r *acpRun) hurried() string {
+	r.base.mu.Lock()
+	defer r.base.mu.Unlock()
+	text := r.hurry
+	r.hurry = ""
+	return text
+}
 
 func (r *acpRun) Stop() {
 	r.markStopped()
@@ -316,6 +337,12 @@ func (r *acpRun) talk() core.AgentResult {
 		if again := r.afterNo(done.StopReason == "cancelled"); again != "" {
 			r.more.add(again)
 			continue
+		}
+		if done.StopReason == "cancelled" {
+			if text := r.hurried(); text != "" {
+				r.more.add(text)
+				continue
+			}
 		}
 		switch done.StopReason {
 		case "end_turn":

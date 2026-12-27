@@ -37,7 +37,8 @@ type Config struct {
 	BasicEnv  bool                  // other people decide what runs here: checks get only BasicEnvNames and what PassEnv allows
 	Elsewhere func() []core.Project // the projects of other teams on this machine: none of their folders can be added here
 	Log       *slog.Logger
-	MaxAgents int // how many agents work at once; 0 picks one for this machine
+	MaxAgents int           // how many agents work at once; 0 picks one for this machine
+	Breather  time.Duration // before an agent of a hunt that broke down is asked again; 0 is the usual
 }
 
 type Engine struct {

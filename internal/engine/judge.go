@@ -275,7 +275,7 @@ func (e *Engine) ready(ctx context.Context, t *Task, why string) error {
 	f.Approval = &core.Approval{Head: now.Head}
 	_, blocks := Decide(f)
 	var notes []string
-	if len(f.Checks) == 0 && f.Untested == "" {
+	if len(b.s.Checks) == 0 && f.Untested == "" {
 		notes = append(notes, "No checks here, so nothing tested this change.")
 	}
 	if n := e.checkChanges(ctx, p.Path, f.MergeBase, now.Head, b.s.Checks); n != "" {

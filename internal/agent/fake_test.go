@@ -282,6 +282,31 @@ func TestACPForm(t *testing.T) {
 	}
 }
 
+// An agent that reads messages only between turns is cut off in the middle of one, and answers then.
+func TestHurry(t *testing.T) {
+	fake(t, "gemini", `
+> initialize
+< {"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}
+> session/new
+< {"jsonrpc":"2.0","id":2,"result":{"sessionId":"g1"}}
+> session/prompt
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"g1","update":{"sessionUpdate":"tool_call","toolCallId":"c1","title":"Reading","kind":"read","status":"completed"}}}
+> session/cancel
+< {"jsonrpc":"2.0","id":3,"result":{"stopReason":"cancelled"}}
+> Give your answer now
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"g1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"My answer."}}}}
+< {"jsonrpc":"2.0","id":4,"result":{"stopReason":"end_turn"}}
+`)
+	got := drive(t, acp{gemini}, core.AgentSpec{Dir: repo(t), Prompt: "Go"}, nil, func(r core.AgentRun, e core.AgentEvent) {
+		if e.Tool != nil {
+			r.(interface{ Hurry(string) error }).Hurry("Give your answer now")
+		}
+	})
+	if !got.res.OK || len(got.texts) != 1 || got.texts[0] != "My answer." {
+		t.Errorf("%+v", got)
+	}
+}
+
 func TestCommandAgent(t *testing.T) {
 	home := fake(t, "own-agent", `
 > {"mode":"auto","model":"m","prompt":"Go","resume":"r1"}
