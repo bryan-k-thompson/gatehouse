@@ -32,6 +32,26 @@ export const since = (at) => {
 };
 export const seconds = (s) => (s < 60 ? `${s < 10 ? Number(s).toFixed(1) : Math.round(s)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`);
 export const money = (n) => (n < 0.01 ? 'under $0.01' : `$${n.toFixed(2)}`);
+const listed = (l) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}`);
+
+// What a task cost, and what that figure leaves out: not every agent says what its work costs.
+export function costOf(t, events) {
+  const by = {};
+  for (const e of events) {
+    if (e.kind !== 'agent.usage' || !(e.data?.input_tokens + e.data?.output_tokens + e.data?.usd > 0)) continue;
+    by[e.actor?.id || t.agent] = (by[e.actor?.id || t.agent] || 0) + (e.data.usd || 0);
+  }
+  const names = (priced) => Object.keys(by).filter((k) => (by[k] > 0) === priced);
+  const silent = names(false).map(agentName);
+  const usd = t.usage?.usd || 0;
+  if (!usd && !silent.length) return null;
+  return {
+    sum: usd ? money(usd) : 'Not known',
+    notes: [silent.length > 0 && `${usd ? 'Without ' : ''}${listed(silent)}${usd ? ', which' : ''} ${silent.length > 1 ? 'do' : 'does'} not say what ${silent.length > 1 ? 'their' : 'its'} work costs.`,
+      usd > 0 && names(true).includes('claude') && 'This is the pay-as-you-go price. On a Claude plan, the work counts towards your plan’s limits instead.'].filter(Boolean),
+  };
+}
+
 // The start of something long, for a label or a line in a list.
 export const brief = (s) => { const l = (s || '').trim().split('\n')[0]; return l.length > 160 ? `${l.slice(0, 160)}…` : l; };
 export const short = (h) => (h || '').slice(0, 7);

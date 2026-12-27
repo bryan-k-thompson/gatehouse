@@ -663,6 +663,34 @@ test('what a typed script is for is said beside the exact command, and too many 
   await done(page);
 });
 
+for (const [name, uses, sum, note] of [
+  ['one agent gives a price and one does not', [['claude', 0.65], ['codex', 0]], '$0.65', /^Without Codex, which does not say what its work costs\. This is the pay-as-you-go price\. On a Claude plan/],
+  ['a price comes later than the count', [['claude', 0], ['claude', 0.2]], '$0.20', /^This is the pay-as-you-go price/],
+  ['nobody gives a price', [['codex', 0], ['gemini', 0]], 'Not known', /^Codex and Gemini do not say what their work costs\.$/],
+  ['another agent gives one', [['grok', 0.1]], '$0.10', null],
+]) {
+  test(`the cost says what it leaves out: ${name}`, async (t) => {
+    const { url } = await hub(t, { scene: 'all' });
+    const page = await open(url, PHONE);
+    await page.route(/\/api\/(state|tasks\/[^/]+)$/, async (route) => {
+      const res = await route.fetch();
+      const d = await res.json();
+      const usd = uses.reduce((n, u) => n + u[1], 0);
+      for (const x of d.tasks || [d.task]) if (x.title.startsWith('Let staff refund')) x.usage = { input_tokens: 5000, output_tokens: 10, usd };
+      uses.forEach(([id, price], i) => d.events?.push({ id: `u${i}`, runner: 'r', seq: 9000 + i, task: d.task.id, kind: 'agent.usage', at: new Date().toISOString(), actor: { type: 'agent', id }, data: { input_tokens: 1000, output_tokens: 5, usd: price } }));
+      await route.fulfill({ response: res, json: d });
+    });
+    await page.reload();
+    await named(page, 'Let staff refund').click();
+    await page.locator('.facts').getByText(sum, { exact: true }).waitFor();
+    if (note) assert.match(await page.locator('[data-test=cost-note]').innerText(), note);
+    else assert.equal(await page.locator('[data-test=cost-note]').count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing sticks out sideways');
+    if (process.env.SHOT && sum === '$0.65') await page.locator('.task-side').screenshot({ path: process.env.SHOT });
+    await done(page);
+  });
+}
+
 test('a step that did not work is told once', async (t) => {
   const { url } = await hub(t, { scene: 'all' });
   const page = await open(url);

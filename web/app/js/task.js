@@ -6,7 +6,7 @@ import { busy, button, scrollTo, set, submits, ui } from './parts.js';
 import { approveBox, askSlip, evidence, gatePanel, silentSlip } from './gate.js';
 import { diffView } from './diff.js';
 import { story } from './story.js';
-import { ago, agentName, count, money, short } from './words.js';
+import { ago, agentName, costOf, count, short } from './words.js';
 
 // ---- Talking to it ----
 
@@ -44,6 +44,7 @@ export function task(route) {
   if (tab === 'change' || t.state === 'ready') loadDiff(t); // the approve box has to know about files that cannot be shown
   const o = S.open;
   const machine = runner(t.runner);
+  const cost = costOf(t, (o?.pages || []).flatMap((p) => p.events));
   const toFinding = (f) => {
     set('tab', 'change');
     setTimeout(() => {
@@ -76,7 +77,7 @@ export function task(route) {
       h('aside', { class: 'task-side' },
         gatePanel(t, toFinding),
         t.head && h('dl', { class: 'facts' },
-          t.usage?.usd > 0 && [h('dt', null, 'Cost so far'), h('dd', null, money(t.usage.usd))],
+          cost && [h('dt', null, 'Cost so far'), h('dd', null, cost.sum), cost.notes.length > 0 && h('dd', { class: 'fact-note', 'data-test': 'cost-note' }, cost.notes.join(' '))],
           (t.usage?.input_tokens + t.usage?.output_tokens) > 0 && [h('dt', null, 'Words read and written'), h('dd', null, `about ${Math.round((t.usage.input_tokens + t.usage.output_tokens) * 0.75 / 1000).toLocaleString()} thousand`)],
           [h('dt', null, 'Version'), h('dd', null, h('code', null, short(t.head)))],
           t.tries > 1 && [h('dt', null, 'Tries'), h('dd', null, String(t.tries))]),
