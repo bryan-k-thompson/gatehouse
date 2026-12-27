@@ -1625,6 +1625,17 @@ func cutShort(b, whole []byte) bool {
 	return true
 }
 
+// hollow: a folder with nothing in it but folders. Agents leave such ones behind.
+func hollow(dir string) bool {
+	errFile := errors.New("a file")
+	return filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			return errFile
+		}
+		return err
+	}) == nil
+}
+
 // ---- Afterwards ----
 
 // caches are ignored files that can always be made again. Any other ignored file might be someone's work.
@@ -1698,6 +1709,9 @@ func (e *Engine) unmerged(ctx context.Context, t *Task) (string, error) {
 	}
 	out, err := e.git.in(ctx, w, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
 	for _, l := range strings.FieldsFunc(out, func(r rune) bool { return r == 0 }) {
+		if strings.HasSuffix(l, "/") && hollow(filepath.Join(w.dir, filepath.FromSlash(l))) {
+			continue
+		}
 		if name := path.Base(l); !slices.Contains(caches, name) && !slices.Contains([]string{".pyc", ".log", ".egg-info", ".tsbuildinfo"}, path.Ext(name)) {
 			return oneLine(l, 200), nil
 		}

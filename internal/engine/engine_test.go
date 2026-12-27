@@ -585,8 +585,18 @@ func TestCleanUpKeepsWorkThatIsNowhereElse(t *testing.T) {
 	if _, err := os.Stat(w.e.task(id).Dir); err == nil {
 		t.Fatal("logs are not worth keeping")
 	}
-	w.write(".gitignore", "*.data\n")
+	w.write(".gitignore", "*.data\n.tool/\n")
 	w.git("commit -qam ignore")
+	id = w.task("write x.txt 3")
+	w.hub.wait(id, core.Ready)
+	if err := os.MkdirAll(filepath.Join(w.e.task(id).Dir, ".tool", "empty"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	w.approve(id, "")
+	w.hub.until("cleaned too", func() bool { return w.e.task(id).Cleaned })
+	if _, err := os.Stat(w.e.task(id).Dir); err == nil {
+		t.Fatal("folders with nothing in them are not worth keeping")
+	}
 	id = w.task("write x.txt 2\nwrite keep.data only")
 	w.hub.wait(id, core.Ready)
 	w.approve(id, "")
