@@ -871,3 +871,64 @@ test('the sample works in a frame on another site, even when storage is blocked'
   assert.equal(new URL(page.url()).hash, '');
   await context.close();
 });
+
+test('a hunt: start it, watch it, read the proof, and have a bug fixed', async (t) => {
+  const { url } = await hub(t);
+  for (const width of [390, 1440]) {
+    const page = await open(`${url}/?sample=1&speed=12#/new/hunt`, { width });
+    await page.getByLabel('What should they look at most?').fill('Everything that touches money.');
+    await page.locator('.pick', { hasText: 'A quick look' }).click();
+    await page.locator('[data-test=start]').click();
+    await page.waitForSelector('h1:has-text("Bug hunt: Everything that touches money")');
+    await page.waitForSelector('.areas li[data-state=looking]');
+    assert.match(await page.locator('.facts').innerText(), /15 minutes, or \$5/);
+    assert.equal(await page.locator('.composer').count(), 0, 'nobody can write to a hunt');
+    await page.waitForSelector('.bug[data-bug=B1] >> text=Proven');
+    await page.waitForSelector('.hunt-side >> text=2 bugs proven, and 1 more likely.', { timeout: 20000 });
+    assert.deepEqual(await page.locator('.bug').evaluateAll((l) => l.map((x) => x.dataset.bug)), ['B1', 'B2', 'B3']);
+    await page.locator('.bug[data-bug=B1] summary', { hasText: 'See the proof' }).click();
+    assert.match(await page.locator('.bug[data-bug=B1]').innerText(), /add up to 99\.99/);
+    await page.locator('summary', { hasText: '2 finds set aside' }).click();
+    await page.waitForSelector('text=The router checks the session');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'it fits');
+    await page.locator('.bug[data-bug=B1] [data-test=fix]').click();
+    await page.waitForSelector('.bug[data-bug=B1] a:has-text("Open the fix")');
+    await page.locator('[data-test=fix]').first().waitFor();
+    await page.locator('.bug[data-bug=B1] a:has-text("Open the fix")').click();
+    await page.waitForSelector('h1:has-text("Fix: Splitting a fare")');
+    await page.locator('.task-head a', { hasText: 'Bug hunt' }).click();
+    await page.waitForSelector('.bug[data-bug=B1]');
+    await page.locator('[role=tab]', { hasText: 'What happened' }).click();
+    await page.waitForSelector('.story >> text=Wrong results: looked through, 1 find');
+    await done(page);
+  }
+});
+
+test('all proven bugs of a hunt can be fixed at once, and a viewer can fix none', async (t) => {
+  const { url } = await hub(t);
+  const page = await open(`${url}/?sample=1`);
+  await named(page, 'Bug hunt in').click();
+  await page.locator('[data-test=fix-all]').click();
+  await page.waitForFunction(() => document.querySelectorAll('.bug-fix').length === 2);
+  assert.equal(await page.locator('[data-test=fix-all]').count(), 0);
+  await done(page);
+  const looker = await open(`${url}/?sample=1&scene=viewer`);
+  await named(looker, 'Bug hunt in').click();
+  await looker.waitForSelector('.bug');
+  assert.equal(await looker.locator('[data-test^=fix]').count(), 0);
+  await done(looker);
+});
+
+test('a hunt that ended early says what is left, and goes on', async (t) => {
+  const { url } = await hub(t);
+  const page = await open(`${url}/?sample=1&speed=6#/new/hunt`);
+  await page.locator('[data-test=start]').click();
+  await page.waitForSelector('text=/Checking \\d find/');
+  await page.locator('button', { hasText: 'Stop this hunt' }).click();
+  await page.waitForSelector('.more-hunt >> text=/finds? (is|are) not checked yet/');
+  assert.match(await page.locator('.more-hunt').innerText(), /There is more of the project to look at\.[^]*up to 45 more minutes, or \$5 more/);
+  await page.locator('[data-test=go-on]').click();
+  await page.waitForSelector('.hunt-side >> text=2 bugs proven, and 1 more likely.', { timeout: 20000 });
+  assert.equal(await page.locator('.more-hunt').count(), 0);
+  await done(page);
+});

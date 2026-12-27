@@ -70,6 +70,7 @@ type Engine struct {
 
 	slotFree    *sync.Cond
 	checkSlots  chan struct{}
+	huntSlots   chan struct{} // see chase.ask
 	agentsKnown chan struct{}
 	knownOnce   sync.Once
 	joining     sync.Mutex // held while a join replaces the token
@@ -108,7 +109,7 @@ func Open(c Config) (*Engine, error) {
 	e := &Engine{room: diskRoom,
 		home: home, cfg: c, log: c.Log,
 		changes: make(chan change), closed: make(chan struct{}), writerDone: make(chan struct{}), brokenC: make(chan struct{}),
-		newEvents: make(chan struct{}, 1), agentsKnown: make(chan struct{}), linkChanged: make(chan struct{}),
+		newEvents: make(chan struct{}, 1), agentsKnown: make(chan struct{}), huntSlots: make(chan struct{}, max(1, c.MaxAgents*3/4)), linkChanged: make(chan struct{}),
 		tasks: map[string]*Task{}, projects: map[string]core.Project{}, meta: map[string]string{}, drivers: map[string]*driver{},
 		poll:       10 * time.Second,
 		checkSlots: make(chan struct{}, max(1, runtime.NumCPU()/2)),

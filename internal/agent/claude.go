@@ -100,6 +100,10 @@ func (c claude) Start(ctx context.Context, s core.AgentSpec) (core.AgentRun, err
 	return r, nil
 }
 
+// meterEvery is how often Claude is asked what it has cost so far, when somebody set a limit. It says so by itself only
+// at the end.
+var meterEvery = 15 * time.Second
+
 var reCost = regexp.MustCompile(`cost:\s*\$([0-9]+(?:\.[0-9]+)?)`)
 
 type claudeRun struct {
@@ -207,6 +211,12 @@ func (r *claudeRun) work() {
 			r.p.send(map[string]any{"type": "control_request", "request_id": "cost", "request": map[string]any{"subtype": "get_session_cost"}})
 		}
 		r.Send(r.spec.Prompt)
+		for r.spec.Meter {
+			time.Sleep(meterEvery)
+			if !r.isLive() || r.p.send(map[string]any{"type": "control_request", "request_id": "cost-now", "request": map[string]any{"subtype": "get_session_cost"}}) != nil {
+				return
+			}
+		}
 	}()
 	r.p.messages(r.line, func(first, _ []byte) {
 		switch string(fields(first)["type"]) {
@@ -270,9 +280,15 @@ func (r *claudeRun) line(raw []byte) {
 		if m.Response.RequestID == "settings" {
 			r.gate.fence(m.Response.Response.Effective.holds())
 		}
-		if m.Response.RequestID == "cost" {
+		if m.Response.RequestID == "cost" || m.Response.RequestID == "cost-now" {
 			if c := reCost.FindStringSubmatch(m.Response.Response.Text); c != nil {
-				r.usdSeen, _ = strconv.ParseFloat(c[1], 64)
+				usd, _ := strconv.ParseFloat(c[1], 64)
+				if m.Response.RequestID == "cost" {
+					r.usdSeen = usd
+				} else if r.usdSeen >= 0 && usd > r.usdSeen && r.result == nil {
+					r.usage(0, 0, usd-r.usdSeen)
+					r.usdSeen = usd
+				}
 			}
 		}
 	case "control_cancel_request":

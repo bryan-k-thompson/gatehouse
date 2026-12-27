@@ -3,7 +3,7 @@ const CACHE = 'page-1';
 const FILES = [
   './', 'app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'fonts/barlow-400.woff2',
   'fonts/barlow-500.woff2', 'fonts/barlow-600.woff2', 'fonts/barlow-semi-600.woff2', 'fonts/barlow-semi-700.woff2', 'js/api.js', 'js/auth.js',
-  'js/board.js', 'js/diff.js', 'js/dom.js', 'js/gate.js', 'js/main.js', 'js/new.js',
+  'js/board.js', 'js/diff.js', 'js/dom.js', 'js/gate.js', 'js/hunt.js', 'js/main.js', 'js/new.js',
   'js/parts.js', 'js/places.js', 'js/store.js', 'js/story.js', 'js/task.js', 'js/text.js', 'js/words.js',
 ];
 

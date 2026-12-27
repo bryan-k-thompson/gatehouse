@@ -148,10 +148,11 @@ type fakeAgent struct {
 	checks  atomic.Value               // what the last agent was told the checks are
 	verdict func(prompt string) string // the reviewer's answer
 	reads   func(dir string)           // what the reviewer does in the files it is given
+	hunts   func(s core.AgentSpec) (string, core.AgentResult)
 }
 
 func (f *fakeAgent) Info(context.Context) core.AgentInfo {
-	return core.AgentInfo{Label: "Fake", Installed: true, SignedIn: true}
+	return core.AgentInfo{Label: "Fake", Installed: true, SignedIn: true, Sandboxed: f.hunts != nil}
 }
 
 type fakeRun struct {
@@ -162,6 +163,25 @@ type fakeRun struct {
 }
 
 func (f *fakeAgent) Start(ctx context.Context, s core.AgentSpec) (core.AgentRun, error) {
+	if f.hunts != nil && (strings.HasPrefix(s.Prompt, "You look for bugs") || strings.HasPrefix(s.Prompt, "Other agents looked")) {
+		r := &fakeRun{events: make(chan core.AgentEvent, 1)}
+		r.events <- core.AgentEvent{Usage: &core.UsageData{InputTokens: 10, OutputTokens: 5, USD: 0.01}}
+		go func() {
+			defer close(r.events)
+			said := make(chan core.AgentResult, 1)
+			go func() {
+				last, res := f.hunts(s)
+				res.Summary = last
+				said <- res
+			}()
+			select {
+			case r.res = <-said:
+			case <-ctx.Done():
+				r.res = core.AgentResult{Kind: "stopped"}
+			}
+		}()
+		return r, nil
+	}
 	if s.Mode == "readonly" {
 		r := &fakeRun{events: make(chan core.AgentEvent)}
 		v := `{"complete":true,"summary":"fine","findings":[]}`

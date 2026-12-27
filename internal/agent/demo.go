@@ -81,6 +81,10 @@ func (r *demoRun) work() {
 		id = fmt.Sprintf("demo-%d", time.Now().UnixNano())
 	}
 	r.session(id)
+	if s := string(r.spec.Shape); strings.Contains(s, `"finds"`) || strings.Contains(s, `"verdicts"`) {
+		r.hunt()
+		return
+	}
 	if r.spec.Mode == "readonly" {
 		r.review()
 		return
@@ -246,4 +250,20 @@ func (r *demoRun) review() {
 	}{v.Complete, v.Summary, v.Findings})
 	r.text(string(b))
 	r.finish(core.AgentResult{OK: true, Summary: string(b)})
+}
+
+// hunt plays both sides of a bug hunt. The bug it finds is not a real one, and it says so.
+func (r *demoRun) hunt() {
+	if !r.pause(500 * time.Millisecond) {
+		r.stop()
+		return
+	}
+	last := `{"finds":[],"more":false}`
+	if strings.Contains(string(r.spec.Shape), `"verdicts"`) {
+		last = `{"verdicts":[{"id":"B1","verdict":"true","severity":"low","title":"Example: this is what a bug looks like","why":"The demo agent only pretends to check. Pick a real agent to hunt for real bugs.","files":[],"command":null,"shows":null}]}`
+	} else if r.tool("read", "Looked at the project", "ok"); strings.Contains(r.spec.Prompt, "gives a wrong answer") {
+		last = `{"finds":[{"title":"Example: this is what a bug looks like","file":"README.md","line":1,"severity":"low","text":"The demo agent made this up, to show what a hunt brings. A real agent says here what goes wrong, and when."}],"more":false}`
+	}
+	r.text(last)
+	r.finish(core.AgentResult{OK: true, Summary: last})
 }

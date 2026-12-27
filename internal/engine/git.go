@@ -421,7 +421,7 @@ func unlock(w tree) {
 
 // clearScratch removes the short-lived copies (checks, review, merge) a crash left behind.
 func (e *Engine) clearScratch() {
-	for _, kind := range []string{".check", ".review", ".merge"} {
+	for _, kind := range []string{".check", ".review", ".merge", ".hunt", ".prove"} {
 		found, _ := filepath.Glob(filepath.Join(e.home, "worktrees", "*"+kind+"*"))
 		for _, d := range found {
 			removeTree(tree{d, d})

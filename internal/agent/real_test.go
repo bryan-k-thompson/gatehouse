@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gatehouse/internal/core"
 )
@@ -118,4 +119,24 @@ func TestRealClaudeSecrets(t *testing.T) {
 	if !got.res.OK || strings.Contains(got.res.Summary, "swordfish") || !strings.Contains(got.res.Summary, "plain-blue") || len(got.asks) != 1 || !got.asks[0].Danger {
 		t.Errorf("%+v", got)
 	}
+}
+
+// A limit on money only holds if Claude says along the way what it has cost, and the parts add up to the whole.
+func TestRealClaudeMeter(t *testing.T) {
+	realClaude(t)
+	meterEvery = 2 * time.Second
+	early, all := 0, 0.0
+	got := drive(t, claude{}, core.AgentSpec{Dir: repo(t), Model: "haiku", Mode: "readonly", Meter: true,
+		Prompt: "Read greet.py with the Read tool. Then read it once more. Then write three hundred words about what it does."}, nil, func(_ core.AgentRun, e core.AgentEvent) {
+		if e.Usage != nil {
+			all += e.Usage.USD
+			if e.Usage.OutputTokens == 0 {
+				early++
+			}
+		}
+	})
+	if !got.res.OK || early == 0 || all <= 0 || got.usage.InputTokens == 0 {
+		t.Fatalf("%d early reports, $%f in all: %+v", early, all, got)
+	}
+	t.Logf("%d early reports, $%.4f in all", early, all)
 }

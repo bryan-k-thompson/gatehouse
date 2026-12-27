@@ -21,6 +21,8 @@ func (h *Hub) routesTasks() {
 	h.handle("GET /api/tasks", viewer, (*call).taskList)
 	h.handle("POST /api/tasks", member, (*call).taskNew)
 	h.handle("GET /api/tasks/{id}", viewer, (*call).taskGet)
+	h.handle("GET /api/tasks/{id}/bugs", viewer, (*call).taskBugs)
+	h.handle("POST /api/tasks/{id}/fix", member, (*call).fix)
 	h.handleWaiting("GET /api/tasks/{id}/diff", viewer, (*call).taskDiff)
 	h.handle("POST /api/tasks/{id}/approve", member, (*call).approve)
 	h.handle("POST /api/asks/{id}", member, (*call).answer)
@@ -264,6 +266,22 @@ func (c *call) taskNew() (any, error) {
 	if s.Mode != "" && s.Mode != "ask" && s.Mode != "auto" {
 		return nil, fail(400, "bad_request", "The mode must be ask or auto.")
 	}
+	s.From, s.Evidence = nil, nil // these come from a hunt: see fix
+	if s.Hunt != nil {
+		if s.Hunt.Minutes < 5 || s.Hunt.Minutes > 8*60 || !(s.Hunt.USD >= 0 && s.Hunt.USD <= 10_000) {
+			return nil, fail(400, "bad_request", "A hunt takes between 5 minutes and 8 hours.")
+		}
+		s.Mode = "hunt"
+	}
+	v, err := c.launch(s, "started this task with "+s.Agent)
+	if err != nil {
+		return nil, err
+	}
+	return v.as(c.lookAt(&v.task)), nil
+}
+
+// launch gives a new task to its machine.
+func (c *call) launch(s core.TaskSpec, said string) (*snap, error) {
 	st, err := c.billing(c.r.Context())
 	if err != nil {
 		return nil, err
@@ -291,13 +309,129 @@ func (c *call) taskNew() (any, error) {
 		if err := t.send(r.ID, c.command("task.start", s.ID, data)); err != nil {
 			return err
 		}
-		return t.record(c.actor(), "started", t.look(s.ID), "started this task with "+s.Agent, "")
+		return t.record(c.actor(), "started", t.look(s.ID), said, "")
 	})
 	if err != nil {
 		return nil, err
 	}
-	v := c.org.task(s.ID)
-	return v.as(c.lookAt(&v.task)), nil
+	return c.org.task(s.ID), nil
+}
+
+// bugs reads what a hunt found, with everything there is about each.
+func (c *call) bugs(id string) ([]core.Bug, error) {
+	rs, err := c.org.db.r.QueryContext(c.r.Context(), `select body from events where task=? and kind=? and not hidden order by pos`, id, core.HuntBug)
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	out := []core.Bug{}
+	for rs.Next() {
+		var body []byte
+		var ev core.Event
+		var b core.Bug
+		if err := rs.Scan(&body); err != nil {
+			return nil, err
+		}
+		if json.Unmarshal(body, &ev) == nil && json.Unmarshal(ev.Data, &b) == nil && b.ID != "" {
+			out = put(out, b, func(x core.Bug) bool { return x.ID == b.ID })
+		}
+	}
+	return out, rs.Err()
+}
+
+func (c *call) taskBugs() (any, error) {
+	id := c.r.PathValue("id")
+	if c.org.task(id) == nil {
+		return nil, errNotFound
+	}
+	bugs, err := c.bugs(id)
+	return map[string]any{"bugs": bugs}, err
+}
+
+// fix starts a task for each of the bugs, which may only merge when the bug's own test comes out well.
+func (c *call) fix() (any, error) {
+	var in struct {
+		Bugs []string `json:"bugs"`
+		Mode string   `json:"mode"`
+	}
+	if err := c.read(&in); err != nil {
+		return nil, err
+	}
+	v := c.org.task(c.r.PathValue("id"))
+	if v == nil || v.Hunt == nil {
+		return nil, errNotFound
+	}
+	if in.Mode != "auto" {
+		in.Mode = "ask"
+	}
+	if len(in.Bugs) == 0 || len(in.Bugs) > 20 {
+		return nil, fail(400, "bad_request", "Choose between 1 and 20 bugs at a time.")
+	}
+	bugs, err := c.bugs(v.ID)
+	if err != nil {
+		return nil, err
+	}
+	c.org.fixing.Lock() // two people who press at once get one task between them
+	defer c.org.fixing.Unlock()
+	under := map[string]bool{}
+	for _, s := range c.org.list(func(s *snap) bool { return s.From != nil && s.From.Hunt == v.ID && s.State != core.Stopped }) {
+		under[s.From.Bug] = true
+	}
+	var specs []core.TaskSpec
+	for _, id := range in.Bugs {
+		i := slices.IndexFunc(bugs, func(b core.Bug) bool { return b.ID == id })
+		if i < 0 || bugs[i].State == core.BugNew {
+			return nil, fail(409, "wrong_state", "That bug has not been checked yet.")
+		}
+		if under[id] {
+			return nil, fail(409, "wrong_state", "Somebody already started a fix for that bug. Stop that one first to start another.")
+		}
+		under[id] = true
+		b := bugs[i]
+		s := core.TaskSpec{Project: v.Project, Runner: v.Runner, Title: clean("Fix: "+b.Title, 120), Prompt: fixPrompt(b), Agent: v.Agent, Model: v.Model, Mode: in.Mode, Base: v.Base,
+			From: &core.BugRef{Hunt: v.ID, Bug: b.ID}}
+		if b.State == core.BugProven {
+			s.Evidence = b.Evidence
+		}
+		specs = append(specs, s)
+	}
+	out := []*task{}
+	for _, s := range specs {
+		n, err := c.launch(s, "started a fix for a bug that a hunt found")
+		if err != nil {
+			if len(out) > 0 {
+				break // the rest can be started later
+			}
+			return nil, err
+		}
+		out = append(out, n.as(c.lookAt(&n.task)))
+	}
+	return map[string]any{"tasks": out}, nil
+}
+
+func fixPrompt(b core.Bug) string {
+	var s strings.Builder
+	where := b.File
+	if b.Line > 0 {
+		where = fmt.Sprintf("%s, line %d", b.File, b.Line)
+	}
+	fmt.Fprintf(&s, "Repair this bug: %s\n\n", b.Title)
+	if where != "" {
+		fmt.Fprintf(&s, "Where: %s\n\n", where)
+	}
+	fmt.Fprintf(&s, "What happens:\n%s\n", b.Text)
+	if b.Why != "" {
+		fmt.Fprintf(&s, "\nWhat the agent that checked it says:\n%s\n", b.Why)
+	}
+	if e := b.Evidence; e != nil && b.State == core.BugProven {
+		fmt.Fprintf(&s, "\nThis test fails because of it, with the words %q. It is not in your folder. Gatehouse runs it on your change, and the change can only be merged when it passes. Run with: %s\n", e.Shows, e.Command)
+		for _, f := range e.Files {
+			fmt.Fprintf(&s, "\n--- %s\n%s\n", f.Path, f.Text)
+		}
+	}
+	s.WriteString("\nFind the real cause and repair that, not only this one case. Look whether the same mistake is made elsewhere. Add a test for it to the project's own tests, in their style, if the project has any. " +
+		"Change nothing else. If you find that it is not a bug after all, change nothing and say why.")
+	return cut(s.String(), maxText)
 }
 
 func (c *call) command(kind, task string, data []byte) core.Command {
@@ -319,7 +453,7 @@ var actions = map[string]action{
 	// The machine decides whether a stop during a merge was in time, and its news says which.
 	"stop": {"task.stop", false, []core.State{core.Queued, core.Working, core.Waiting, core.Checking, core.Review, core.Ready, core.Merging, core.Failed},
 		"asked to stop the task"},
-	"retry":    {"task.retry", false, []core.State{core.Ready, core.Failed, core.Stopped}, "tried again"},
+	"retry":    {"task.retry", false, []core.State{core.Ready, core.Failed, core.Stopped, core.Found}, "tried again"},
 	"sendback": {"task.sendback", true, []core.State{core.Waiting, core.Ready, core.Failed, core.Stopped}, "sent the work back"},
 }
 
@@ -330,6 +464,8 @@ func refusal(name string, s core.State) string {
 		return "This task is already merged. Start a new task instead."
 	case s == core.Stopped && name == "stop":
 		return "This task is already stopped."
+	case s == core.Found:
+		return "This hunt has ended. Let it go on, or start another one."
 	case s == core.Merging:
 		return "This task is being merged right now. Stop it first, or wait until the merge has ended."
 	case name == "retry":
@@ -359,6 +495,9 @@ func (c *call) act(name string, a action) (any, error) {
 	return c.press(c.r.PathValue("id"), func(t *tx, v *task) (core.Command, error) {
 		if !slices.Contains(a.states, v.State) {
 			return core.Command{}, fail(409, "wrong_state", "%s", refusal(name, v.State))
+		}
+		if a.text && v.Hunt != nil {
+			return core.Command{}, fail(409, "wrong_state", "A hunt takes no messages. Start another one, and say there what it should look at.")
 		}
 		if _, err := t.takeBack(`task=?`, v.ID); err != nil {
 			return core.Command{}, err

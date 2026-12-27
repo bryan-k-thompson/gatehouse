@@ -71,6 +71,9 @@ func (e *Engine) change(t *Task, x *tx, c core.Command) (interrupt bool) {
 		if t.State == core.Done {
 			return no("This task is already merged. Start a new task for more work.")
 		}
+		if t.Spec.Hunt != nil {
+			return no("A hunt takes no messages. Start another one, and say there what it should look at.")
+		}
 		if t.Merge != nil {
 			return no("The merge is already under way, so the agent did not get this message.")
 		}
@@ -84,7 +87,7 @@ func (e *Engine) change(t *Task, x *tx, c core.Command) (interrupt bool) {
 		t.move(x, c.Actor, again(t), "")
 		return true
 	case "task.stop":
-		if t.State == core.Done || t.State == core.Stopped {
+		if t.State == core.Done || t.State == core.Stopped || t.State == core.Found {
 			return false
 		}
 		if t.Merge != nil {
@@ -98,6 +101,13 @@ func (e *Engine) change(t *Task, x *tx, c core.Command) (interrupt bool) {
 		t.move(x, c.Actor, core.Stopped, "Stopped. Its work so far is kept; press Try again to carry on.")
 		return true
 	case "task.retry":
+		if t.Spec.Hunt != nil && (t.State == core.Failed || t.State == core.Stopped || t.State == core.Found) {
+			t.goOn(x)
+			t.Tries, t.Crashes = 0, 0
+			t.move(x, c.Actor, core.Queued, "")
+			t.Gen++
+			return true
+		}
 		switch t.State {
 		case core.Failed, core.Stopped:
 			t.Tries, t.Crashes = 0, 0
@@ -173,7 +183,7 @@ func (e *Engine) create(c core.Command, once string) error {
 			why = "This machine does not have that project. Add the project's folder, then start the task again."
 		case strings.TrimSpace(t.Spec.Prompt) == "":
 			why = "The task does not say what to do. Start it again with a description."
-		case s.Mode != "ask" && s.Mode != "auto":
+		case s.Mode != "ask" && s.Mode != "auto" && s.Mode != "hunt" || (s.Mode == "hunt") != (s.Hunt != nil):
 			why = "The task has a mode this version does not know. Start it again in the usual mode."
 		case e.cfg.Agents[s.Agent] == nil:
 			why = "This machine has no agent called " + oneLine(s.Agent, 40) + ". Pick another agent and start the task again."

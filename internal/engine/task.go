@@ -57,6 +57,8 @@ type Task struct {
 	HostBad    []string           `json:",omitempty"` // the pull request's checks that a person has been told are red
 	Clearing   time.Time          `json:",omitzero"`  // its copy may be half removed since then
 	Cleaned    bool               `json:",omitempty"`
+
+	Hunt *Hunt `json:",omitempty"`
 }
 
 type AskRow struct {
@@ -253,6 +255,8 @@ func (e *Engine) step(ctx context.Context, t *Task, d *driver) error {
 		return e.putAway(ctx, t)
 	case t.State == core.Queued:
 		return e.prepare(ctx, t)
+	case live(t.State) && t.Spec.Hunt != nil:
+		return e.hunt(ctx, t)
 	case live(t.State):
 		if err := e.mend(ctx, t); err != nil {
 			return err
@@ -277,6 +281,9 @@ func (e *Engine) prepare(ctx context.Context, t *Task) error {
 		return err
 	}
 	defer e.freeSlot()
+	if t.Spec.Hunt != nil {
+		return e.prepareHunt(ctx, t)
+	}
 	if t.Dir != "" {
 		return e.save(t, func(t *Task, x *tx) error { t.move(x, system, core.Working, ""); return nil })
 	}

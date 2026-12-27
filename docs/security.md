@@ -132,6 +132,12 @@ code run outside it, by writing it into a test, before you have seen the change.
 
 If you do not accept that, use point 4 of the strong setup.
 
+The tests that prove a bug in a hunt are different: an agent wrote those and Gatehouse starts them without anybody reading
+them first, so they run sealed off, with bubblewrap on Linux and not at all elsewhere. They have no network, can write
+only in their own throwaway copy, and do not see your usual places for passwords and keys, the agents' sign-ins or
+Gatehouse's folder. They can read your other files, and what they print goes to the board. Before that, the project's own
+install step runs in the copy as it does for checks, without a seal.
+
 ## The strong setup
 
 Each of these closes real gaps. With 1 to 4 together, an agent has no key, no password that is enough, and no right to merge.

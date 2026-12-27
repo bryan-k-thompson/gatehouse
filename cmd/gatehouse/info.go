@@ -45,7 +45,7 @@ func snapshot(e *engine.Engine, hub string) report {
 	return r
 }
 
-func finished(s core.State) bool { return s == core.Done || s == core.Stopped }
+func finished(s core.State) bool { return s == core.Done || s == core.Found || s == core.Stopped }
 
 // look gets the report from the running gatehouse, or from disk when none runs.
 func look(home string) (report, error) {

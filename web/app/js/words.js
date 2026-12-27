@@ -58,6 +58,10 @@ export const short = (h) => (h || '').slice(0, 7);
 
 export function stateLine(t) {
   const a = agentName(t.agent);
+  if (t.hunt && t.state === 'working') {
+    const n = (s) => t.hunt.bugs.filter((b) => s.includes(b.state)).length;
+    return n(['proven', 'likely']) ? `${count(n(['proven', 'likely']), 'bug')} so far` : n(['new']) ? `Checking ${count(n(['new']), 'find')}` : 'Looking for bugs';
+  }
   switch (t.state) {
     case 'queued': return t.reason || 'Starting soon';
     case 'working': return t.last_text || `${a} is getting started`;
@@ -68,6 +72,7 @@ export function stateLine(t) {
     case 'merging': return t.reason || `Merging into ${t.base || 'the main branch'}`;
     case 'merged': return `Merged into ${t.merge?.base || t.base || 'the main branch'}${t.approval?.user ? `, approved by ${isMe(t.approval.user_id) ? 'you' : t.approval.user}` : ''}`;
     case 'failed': return t.reason || `${a} could not finish`;
+    case 'found': return t.reason || 'The hunt has ended';
     case 'stopped': return t.reason || 'Stopped';
     default: return t.state;
   }
@@ -75,7 +80,7 @@ export function stateLine(t) {
 
 export const stateWord = {
   queued: 'Starting', working: 'Working', waiting: 'Question', checking: 'Checking', review: 'Second look',
-  ready: 'Approval', merging: 'Merging', merged: 'Merged', failed: 'Could not finish', stopped: 'Stopped',
+  ready: 'Approval', merging: 'Merging', merged: 'Merged', found: 'Hunt ended', failed: 'Could not finish', stopped: 'Stopped',
 };
 
 export const roleWords = {

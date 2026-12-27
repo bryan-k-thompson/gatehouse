@@ -171,6 +171,9 @@ func follow(ctx context.Context, c *client, person *tty, id string) error {
 				fmt.Printf("Merged into %s as %s.\n", clean(t.Merge.Base), short8(t.Merge.Commit))
 			}
 			return nil
+		case core.Found:
+			fmt.Println("The hunt has ended:", clean(t.Reason), "Open the board to read what it found.")
+			return nil
 		case core.Stopped:
 			fmt.Println("The job was stopped.")
 			return exitCode(exitFailed)

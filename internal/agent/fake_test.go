@@ -147,6 +147,29 @@ func TestClaudeResumeCost(t *testing.T) {
 	}
 }
 
+func TestClaudeMeter(t *testing.T) {
+	old := meterEvery
+	meterEvery = 10 * time.Millisecond
+	defer func() { meterEvery = old }()
+	fake(t, "claude", `
+> "subtype":"initialize"
+< `+claudeInit+`
+> "request_id":"cost-now"
+< {"type":"control_response","response":{"subtype":"success","request_id":"cost-now","response":{"text":"Total cost: $0.0050"}}}
+> "request_id":"cost-now"
+< {"type":"control_response","response":{"subtype":"success","request_id":"cost-now","response":{"text":"Total cost: $0.0050"}}}
+< `+claudeDone("ok"))
+	reports := 0
+	got := drive(t, claude{}, core.AgentSpec{Dir: repo(t), Prompt: "x", Meter: true}, nil, func(_ core.AgentRun, e core.AgentEvent) {
+		if e.Usage != nil {
+			reports++
+		}
+	})
+	if reports != 2 || got.usage.USD < 0.0149 || got.usage.USD > 0.0151 && got.usage.USD != 0.02 {
+		t.Errorf("%d reports: %+v", reports, got.usage)
+	}
+}
+
 // Another settings file can make holes in Claude's sandbox. Then ordinary commands ask, as they do without one.
 func TestClaudeSandboxHoles(t *testing.T) {
 	for conf, asks := range map[string]int{

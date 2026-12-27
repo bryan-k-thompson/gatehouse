@@ -198,7 +198,7 @@ func (e *Engine) try(ctx context.Context, t *Task, p core.Project, b baseInfo) (
 	}
 	trial := &Trial{Head: t.Head, Base: b.tip, Commit: commit, Results: []core.CheckResult{}}
 	var unseen []core.CheckResult // red now, and not something the person approved knowing about
-	notOurs, err := e.runChecks(ctx, t, commit, b.s.Checks, func(r core.CheckResult) error {
+	notOurs, err := e.runChecks(ctx, t, commit, required(t, b), func(r core.CheckResult) error {
 		trial.Results = append(trial.Results, r)
 		if !r.OK && !slices.ContainsFunc(t.Results, func(old core.CheckResult) bool { return old.Name == r.Name && !old.OK }) {
 			unseen = append(unseen, r)

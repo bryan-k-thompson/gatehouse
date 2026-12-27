@@ -52,7 +52,7 @@ export function groupOf(t) {
   if (t.state === 'waiting' || t.state === 'failed') return can('member') ? 'you' : 'others';
   if (pressed(t)) return 'running';
   if (t.state === 'ready') return can('member') && !ownRule(t) ? 'you' : 'others';
-  if (t.state === 'merged' || t.state === 'stopped') return 'done';
+  if (t.state === 'merged' || t.state === 'found' || t.state === 'stopped') return 'done';
   return 'running';
 }
 

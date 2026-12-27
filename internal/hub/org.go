@@ -49,12 +49,13 @@ const hubRunner = "hub"
 // org is one organisation's open file and the board worked out from it. All writes go through one goroutine, which
 // commits whatever is waiting in one go: with many machines sending at once, that is what keeps it quick.
 type org struct {
-	id   string
-	h    *Hub
-	once sync.Once
-	err  error
-	refs int // guarded by Hub.mu, with used
-	used time.Time
+	fixing sync.Mutex // held while fixes for a hunt's bugs are started
+	id     string
+	h      *Hub
+	once   sync.Once
+	err    error
+	refs   int // guarded by Hub.mu, with used
+	used   time.Time
 
 	ready  atomic.Bool // open and not closed
 	opened time.Time

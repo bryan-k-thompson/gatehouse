@@ -29,6 +29,7 @@ function chapters(events, next = []) {
       return;
     }
     if (e.kind === 'task.state' && (d.state === 'waiting' || (d.state === 'merged' && /^Merged into \S+\.$/.test(d.reason || 'Merged into x.')) || (!d.reason && ['working', 'merging', 'queued'].includes(d.state)))) return;
+    if (e.kind === 'hunt.area' && !['done', 'cut'].includes(d.state)) return;
     // A step that has to ask first has not run yet; the question itself says what it is.
     if (e.kind === 'ask.opened' && group?.steps.at(-1)?.status === 'started') drop();
     if (e.kind === 'review.done' && d.agent === 'none' && out.at(-1)?.e?.data?.state === 'review') out.pop();
@@ -86,6 +87,8 @@ function chapter(e, t) {
     case 'gate.void': return line('fail', e, `${d.old_head === d.new_head ? 'The approval no longer counts, though the code did not change.' : 'The code changed after the approval, so it no longer counts.'} It has to be approved again.`);
     case 'gate.refused': return line('fail', e, `Not merged: ${(d.why || []).join(' ')}`);
     case 'gate.merged': return line('pass', e, `Merged into ${d.base} as `, h('code', null, short(d.commit)));
+    case 'hunt.area': return d.state === 'done' ? line('pass', e, `${d.name}: looked through, ${d.finds ? count(d.finds, 'find') : 'nothing found'}`) : line('fail', e, `${d.name}: cut short. ${d.note || ''}`);
+    case 'hunt.bug': return line(d.state === 'proven' || d.state === 'likely' ? 'fail' : '', e, { new: 'Found, to be checked: ', proven: 'Proven: ', likely: 'Likely: ', aside: 'Set aside: ' }[d.state], d.title);
     case 'task.state': {
       const text = d.reason || { checking: "Running the project's checks", review: 'A second agent is reading the change', ready: 'Ready for a person to decide', failed: 'Could not finish', stopped: 'Stopped' }[d.state];
       return text ? line(d.state === 'failed' ? 'fail' : '', e, inline(text)) : null;
@@ -222,6 +225,6 @@ export function story(t) {
     newer && h('div', { class: 'turn-page' }, button(ui.later ? 'Loading…' : 'Show later', busy('later', later), { class: 'btn small' }), button('Go to the newest', busy('newest', newest), { class: 'btn small quiet' })),
     o.loading && !list.length && h('p', { class: 'note', role: 'status' }, 'Loading…'),
     o.error && h('p', { class: 'note bad' }, o.error),
-    live && h('p', { class: 'pulse', role: 'status' }, `${agentName(t.agent)} is working`),
+    live && h('p', { class: 'pulse', role: 'status' }, t.hunt ? 'The hunt is on' : `${agentName(t.agent)} is working`),
     h('div', { id: 'story-end' }));
 }

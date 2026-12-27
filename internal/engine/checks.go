@@ -271,7 +271,17 @@ func (e *Engine) runChecks(ctx context.Context, t *Task, commit string, checks [
 	env, held, secrets := e.checkEnv(os.Environ())
 	env = append(env, mark, "CI=true", "GATEHOUSE_PROJECT="+p.Path)
 	for _, c := range checks {
-		r := runCheck(ctx, w.dir, env, c, commit, secrets)
+		var r core.CheckResult
+		if x := t.Spec.Evidence; x != nil && c.Name == evidenceName && c.Command == x.Command {
+			if r, err = e.runEvidence(ctx, p, t, commit, x, checks); err != nil {
+				return false, err
+			}
+			if !r.OK && r.NotRun == "" {
+				r.Tail += "\n\nThis test shows the bug that was to be repaired. Its files are:\n" + evidenceText(x)
+			}
+		} else {
+			r = runCheck(ctx, w.dir, env, c, commit, secrets)
+		}
 		if !r.OK {
 			if names := e.mentioned(ctx, p, commit, held); names != "" {
 				r.Tail += "\n\nThe project's files mention " + names + ", which this machine has but keeps from checks because it may be private. " +
@@ -308,7 +318,12 @@ func (e *Engine) runChecks(ctx context.Context, t *Task, commit string, checks [
 	return notOurs, nil
 }
 
-func runCheck(ctx context.Context, dir string, env []string, c core.Check, commit string, secrets []string) (r core.CheckResult) {
+func runCheck(ctx context.Context, dir string, env []string, c core.Check, commit string, secrets []string) core.CheckResult {
+	return runProgram(ctx, dir, env, c, commit, secrets, nil)
+}
+
+// runProgram runs a check, or in its place the program in args.
+func runProgram(ctx context.Context, dir string, env []string, c core.Check, commit string, secrets, args []string) (r core.CheckResult) {
 	r = core.CheckResult{Name: c.Name, Command: c.Command, Head: commit}
 	limit := checkTimeout
 	if c.Timeout > 0 {
@@ -318,6 +333,9 @@ func runCheck(ctx context.Context, dir string, env []string, c core.Check, commi
 	defer cancel()
 	out := &tail{max: 8 << 10, secrets: secrets}
 	cmd := shell(inner, dir, env, c.Command)
+	if len(args) > 0 {
+		cmd = startable(inner, dir, env, args[0], args[1:]...)
+	}
 	cmd.Stdout, cmd.Stderr = out, out
 	start := time.Now()
 	err := cmd.Run()

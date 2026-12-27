@@ -145,5 +145,6 @@ From the old guide, its lead's instructions and 82 days of merges (7 on a middli
 13. Discuss a plan with the agent before it starts. **In part**: by message, no separate step
 14. Hand over a long session to a fresh one. **Not needed**
 15. Run several projects from one place. **Covered**
+16. Hunt for bugs, have each find checked by somebody else, and fix only what holds up. **Covered**, by one hunt of a fixed shape; without the old tool's lanes a person steers
 
-"Covered" is what DESIGN.md and the code set out to do; the whole-system tests, not this file, show that it works. Left out on purpose: the rest of the old tool, such as the fleet governor, bug hunts, decision sheets, releases, mail between projects and model-routing rules.
+"Covered" is what DESIGN.md and the code set out to do; the whole-system tests, not this file, show that it works. Left out on purpose: the rest of the old tool, such as the fleet governor, decision sheets, releases, mail between projects and model-routing rules.

@@ -45,6 +45,8 @@ type task struct {
 	UpdatedAt   time.Time          `json:"updated_at"`
 	QuietSince  *time.Time         `json:"quiet_since"`       // nothing heard for too long: see org.listen
 	Offline     bool               `json:"offline,omitempty"` // and it is the machine that is silent
+	Hunt        *huntView          `json:"hunt,omitempty"`
+	From        *core.BugRef       `json:"from,omitempty"`
 
 	pressed string    // head somebody approved, sent to the machine, no answer yet
 	pos     int64     // last event worked in
@@ -62,8 +64,15 @@ type approvalView struct {
 	Method   string    `json:"method"`
 }
 
+// huntView is what a hunt has so far. Of each bug it has only what a list shows. The log has the rest: see call.bugs.
+type huntView struct {
+	core.HuntSpec
+	Areas []core.Area `json:"areas"`
+	Bugs  []core.Bug  `json:"bugs"`
+}
+
 func (t *task) finished() bool {
-	return t.State == core.Done || t.State == core.Failed || t.State == core.Stopped
+	return t.State == core.Found || t.State == core.Done || t.State == core.Failed || t.State == core.Stopped
 }
 
 // apply works one event in. It must give the same result however often the log is replayed.
@@ -81,7 +90,10 @@ func (t *task) apply(ev core.Event, signed func(string) (core.Proof, error)) {
 		}
 		*t = task{ID: ev.Task, Title: clean(s.Title, 200), Prompt: s.Prompt, Project: s.Project, Runner: ev.Runner, Agent: s.Agent, Model: s.Model, Mode: s.Mode,
 			Base: s.Base, State: core.Queued, Asks: []core.Ask{}, Checks: []core.CheckResult{}, Blockers: []string{}, Notes: []string{},
-			CreatedBy: ev.Actor.ID, StarterName: ev.Actor.Name, CreatedAt: ev.At}
+			CreatedBy: ev.Actor.ID, StarterName: ev.Actor.Name, CreatedAt: ev.At, From: s.From}
+		if s.Hunt != nil {
+			t.Hunt = &huntView{HuntSpec: *s.Hunt, Areas: []core.Area{}, Bugs: []core.Bug{}}
+		}
 		if ev.Runner == hubRunner {
 			t.Runner = s.Runner
 		}
@@ -116,6 +128,22 @@ func (t *task) apply(ev core.Event, signed func(string) (core.Proof, error)) {
 		}
 		if s.State != core.Merging {
 			t.pressed = ""
+		}
+	case core.HuntArea:
+		var a core.Area
+		if t.Hunt != nil && get(&a) && a.ID != "" {
+			a = core.Area{ID: clean(a.ID, 40), Name: clean(a.Name, 100), State: clean(a.State, 20), Rounds: a.Rounds, Finds: a.Finds, Note: clean(a.Note, 300)}
+			h := *t.Hunt
+			h.Areas = put(h.Areas, a, func(x core.Area) bool { return x.ID == a.ID })
+			t.Hunt = &h
+		}
+	case core.HuntBug:
+		var b core.Bug
+		if t.Hunt != nil && get(&b) && b.ID != "" {
+			b = core.Bug{ID: clean(b.ID, 20), Title: clean(b.Title, 200), File: clean(b.File, 300), Line: b.Line, Severity: clean(b.Severity, 10), Area: clean(b.Area, 40), State: clean(b.State, 10)}
+			h := *t.Hunt
+			h.Bugs = put(h.Bugs, b, func(x core.Bug) bool { return x.ID == b.ID })
+			t.Hunt = &h
 		}
 	case core.AgentText:
 		var s core.TextData
@@ -178,7 +206,20 @@ func (t *task) apply(ev core.Event, signed func(string) (core.Proof, error)) {
 	t.QuietSince, t.Offline = nil, false
 }
 
-var states = []core.State{core.Queued, core.Working, core.Waiting, core.Checking, core.Review, core.Ready, core.Merging, core.Done, core.Failed, core.Stopped}
+var states = []core.State{core.Queued, core.Working, core.Waiting, core.Checking, core.Review, core.Ready, core.Merging, core.Done, core.Found, core.Failed, core.Stopped}
+
+const huntList = 200 // areas or bugs kept of one hunt
+
+// put adds v to a copy of the list, in place of the one it renews.
+func put[T any](l []T, v T, same func(T) bool) []T {
+	l = slices.Clone(l)
+	if i := slices.IndexFunc(l, same); i >= 0 {
+		l[i] = v
+	} else if len(l) < huntList {
+		l = append(l, v)
+	}
+	return l
+}
 
 // few keeps the first of a long list and says how many more there were, also when it was cut before.
 func few(list []string, most int) []string {

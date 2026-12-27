@@ -12,14 +12,16 @@ const SLIPS = 6;
 const DONE = 25;
 const link = (t) => `#/task/${encodeURIComponent(t.id)}`;
 
+const over = (t) => ['merged', 'found', 'stopped'].includes(t.state);
+
 function row(t) {
   const line = stateLine(t);
-  return h('a', { class: 'row', href: link(t), 'data-nav': true, 'data-state': t.state, 'data-task': t.id },
+  return h('a', { class: 'row', href: link(t), 'data-nav': true, 'data-state': t.state, 'data-hunt': !!t.hunt, 'data-task': t.id },
     h('span', { class: 'row-title' }, t.title),
     h('span', { class: 'row-line' }, line.split('\n')[0].slice(0, 200)),
     h('span', { class: 'row-where' }, `${agentName(t.agent)} in ${t.project_name || t.project}`),
-    t.state !== 'merged' && t.state !== 'stopped' && arm(t),
-    h('span', { class: 'row-state' }, away(t) && !['merged', 'stopped'].includes(t.state) ? 'Out of touch' : stateWord[t.state] || t.state),
+    !t.hunt && !over(t) && arm(t),
+    h('span', { class: 'row-state' }, away(t) && !over(t) ? 'Out of touch' : stateWord[t.state] || t.state),
     h('span', { class: 'row-time' }, ago(t.updated_at)));
 }
 const rows = (list) => h('div', { class: 'rows' }, list.map((t) => memo(t.id, [t, S.tick, away(t)], () => row(t))));
@@ -32,7 +34,7 @@ function slip(t) {
   const bad = (t.review?.findings || []).find(serious);
   if (t.state === 'failed') {
     return h('article', { class: 'card', key: t.id, 'data-state': t.state, 'data-task': t.id }, head,
-      h('section', { class: 'slip' }, h('h3', null, `${agentName(t.agent)} could not finish`), h('p', null, t.reason || 'It stopped without saying why. Open it to see its last words.'),
+      h('section', { class: 'slip' }, h('h3', null, t.hunt ? 'The hunt could not go on' : `${agentName(t.agent)} could not finish`), h('p', null, t.reason || 'It stopped without saying why. Open it to see its last words.'),
         h('div', { class: 'answers' }, button('Try again', () => attempt(() => api.post(`/api/tasks/${encodeURIComponent(t.id)}/retry`)), { class: 'btn main' }), h('a', { class: 'btn', href: link(t) }, 'See what happened'))));
   }
   const good = t.can_approve;

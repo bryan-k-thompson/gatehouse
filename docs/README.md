@@ -38,6 +38,23 @@ step. When it says *ready*, look at the change and press **Approve**. It is now 
 | Work as a team, answer from your phone | `gatehouse serve` ([how](self-host.md)) |
 | Get the newest version, or remove it | `gatehouse update`, `gatehouse uninstall` |
 
+## Hunt for bugs
+
+Press **New task**, then **Hunt for bugs**. Five agents look through the project at once, each for another kind of bug,
+and change nothing. Another agent then tries to prove each find with a small test, and Gatehouse runs that test itself.
+You get a short list:
+
+- **Proven**: Gatehouse saw it go wrong. You can read the test and what it printed.
+- **Likely**: the second agent agrees, but there is no test that Gatehouse could run.
+- **Set aside**: wrong, meant to be so, or too small to matter, each with the reason.
+
+**Fix this** starts an ordinary job for one bug. It goes through your checks, the second look and your approval, and it
+can only merge once the bug's own test passes.
+
+You set how long a hunt may take and what it may cost. A large project needs more: when a hunt reaches its limit, it says
+what is left, and **Let it go on** gives it as much again. Proving needs Linux with `bubblewrap` and an agent that works
+in a sandbox there; `gatehouse doctor` says whether yours does. Elsewhere finds are read and judged, but not proven.
+
 ## Good to know
 
 - Each job gets its own copy of the project. Your files change only when you approve.

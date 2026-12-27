@@ -425,6 +425,8 @@ export function createSample({ many = 0, speed = 1, scene = '', talk = 0, lines 
     }
     quick('Try a dark ticket design', 'p1', 'claude', 'stopped', 2900, { fresh: 2800, reason: 'Stopped by Priya Nair' });
 
+    seedHunt(past);
+
     const e = (t, text, actor, mins, head) => entries.push({ id: ++n, at: iso(mins), actor: actor.name, actor_id: actor.id, kind: 'x', task: t.id, title: t.title, text, head });
     e(winter, 'said yes to: npm test -- src/sailings', user('u2'), 39);
     e(refund, 'sent it back: Part refunds too', user('u3'), 85);
@@ -441,6 +443,51 @@ export function createSample({ many = 0, speed = 1, scene = '', talk = 0, lines 
       setInterval(() => { const t = all[Math.floor(Math.random() * all.length)]; emit(t, 'agent.tool', tool(`Read src/file-${Math.floor(Math.random() * 900)}.ts`), agentOf(t)); }, 25);
     }
     return live;
+  }
+
+  // ---- A bug hunt ----
+
+  const AREAS = [['results', 'Wrong results'], ['data', 'Lost or doubled data'], ['input', 'Input nobody expected'], ['access', 'Who may see and do what'], ['promises', 'Broken promises']];
+  const BUGS = [
+    { area: 'results', title: 'Splitting a fare between three people loses a cent', file: 'src/fares/split.ts', line: 14, severity: 'high', state: 'proven', text: 'A fare of $100.00 split three ways becomes $33.33 three times. The last cent is never charged to anybody, so each such booking is short.',
+      why: 'I split 100.00 by three and added the parts up again: 99.99. The booking page does this for every group trip.',
+      evidence: { command: 'node gatehouse-proof/B1/split.test.mjs', shows: 'BUG: three parts of 100.00 add up to 99.99', tail: 'BUG: three parts of 100.00 add up to 99.99', files: [{ path: 'gatehouse-proof/B1/split.test.mjs', text: "import { split } from '../../src/fares/split.ts';\n\nconst sum = split(10000, 3).reduce((a, b) => a + b, 0);\nif (sum !== 10000) {\n  console.log(`BUG: three parts of 100.00 add up to ${(sum / 100).toFixed(2)}`);\n  process.exit(1);\n}" }] } },
+    { area: 'data', title: 'Pressing Pay twice books the same seats twice', file: 'src/checkout/pay.ts', line: 41, severity: 'high', state: 'proven', text: 'Two requests that arrive together both see the seats as free, and both book them. People on a slow connection press twice.',
+      why: 'I sent two requests at once, twenty times. Eleven times there were two bookings for the same seats.',
+      evidence: { command: 'node gatehouse-proof/B2/twice.test.mjs', shows: 'BUG: 2 bookings for seat 14A', tail: 'try 1: 1 booking\ntry 2: 2 bookings\nBUG: 2 bookings for seat 14A', files: [{ path: 'gatehouse-proof/B2/twice.test.mjs', text: "import { pay } from '../../src/checkout/pay.ts';\n// ... sends two at once and counts the bookings" }] } },
+    { area: 'input', title: 'A name with an apostrophe breaks the boarding list', file: 'src/boarding/export.ts', line: 88, severity: 'medium', state: 'likely', text: "With O'Neill in the list, the export stops at that name and everybody after it is missing.", why: 'The code puts the name between single quotes as it is. I found no test in this project that I could run against the export without the real printer.\n\nNot proven: the checker found it to be true, but wrote no test for it.' },
+    { area: 'access', title: 'Anybody can read another customer’s booking', file: 'src/bookings/get.ts', line: 9, severity: 'high', state: 'aside', text: 'The number of the booking is all it asks for.', why: 'Not true. The router checks the session before this is reached, in src/server/auth.ts line 30.' },
+    { area: 'promises', title: 'The help says trips can be moved for free', file: 'src/copy/en.json', line: 212, severity: 'low', state: 'aside', text: 'There is a fee of $5.', why: 'Meant to be so. The text is shown only for flexible tickets, which have no fee.' },
+  ].map((b, i) => ({ id: `B${i + 1}`, checker: b.state && 'codex', ...b }));
+  const slim = ({ id, title, file, line, severity, area, state }) => ({ id, title, file, line, severity, area, state });
+  const putIn = (list, x) => (list.some((y) => y.id === x.id) ? list.map((y) => (y.id === x.id ? x : y)) : [...list, x]);
+  const bugsOf = (id) => { let out = []; for (const e of events.get(id)) if (e.kind === 'hunt.bug') out = putIn(out, e.data); return out; };
+  const area = ([id, name], state, finds = 0, note = '') => ({ id, name, state, rounds: state === 'done' ? 1 : 0, finds, note });
+  const findsIn = (id) => BUGS.filter((b) => b.area === id).length;
+
+  function seedHunt(past) {
+    const t = make({ title: 'Bug hunt in tickets-web', project: 'p1', agent: 'claude', state: 'found', mins: 330, fresh: 296, mode: 'hunt', prompt: 'Bug hunt in tickets-web', reason: '2 bugs proven, and 1 more likely.', usage: { input_tokens: 2400000, output_tokens: 61000, usd: 3.12 },
+      hunt: { minutes: 45, usd: 5, areas: AREAS.map((a) => area(a, 'done', findsIn(a[0]))), bugs: BUGS.map(slim) } });
+    t.project_name && (t.title = `Bug hunt in ${t.project_name}`);
+    past(t, [[330, 'task.created', { prompt: t.title }, user()], ...AREAS.map((a, i) => [322 - i, 'hunt.area', area(a, 'done', findsIn(a[0])), { type: 'system', id: 'gatehouse' }]),
+      ...BUGS.map((b, i) => [310 - i, 'hunt.bug', b, { type: 'agent', id: 'codex' }]), [296, 'task.state', { state: 'found', reason: t.reason }, { type: 'system', id: 'gatehouse' }]]);
+  }
+
+  async function runHunt(t) {
+    const mine = t.turn = (t.turn || 0) + 1;
+    const step = async (ms, fn) => { await wait(ms); if (t.turn !== mine || t.state === 'stopped') throw new Error('over'); fn(); };
+    const news = (kind, x) => { const k = kind === 'hunt.area' ? 'areas' : 'bugs'; t.hunt = { ...t.hunt, [k]: putIn(t.hunt[k], k === 'bugs' ? slim(x) : x) }; emit(t, kind, x, agentOf(t)); };
+    try {
+      await step(600, () => to(t, 'working'));
+      for (const a of AREAS) await step(80, () => news('hunt.area', area(a, 'looking')));
+      for (const b of BUGS) {
+        await step(900, () => emit(t, 'agent.tool', { name: 'read', summary: `Read ${b.file}`, status: 'ok' }, agentOf(t)));
+        await step(900, () => news('hunt.bug', { ...b, state: 'new', why: '', checker: '', evidence: undefined }));
+        await step(200, () => { t.usage = { input_tokens: t.usage.input_tokens + 400000, output_tokens: t.usage.output_tokens + 9000, usd: t.usage.usd + 0.5 }; news('hunt.area', area(AREAS.find((a) => a[0] === b.area), 'done', findsIn(b.area))); });
+      }
+      for (const b of BUGS) await step(1100, () => news('hunt.bug', b));
+      await step(700, () => to(t, 'found', '2 bugs proven, and 1 more likely.'));
+    } catch (e) { if (e.message !== 'over') throw e; }
   }
 
   // One job that printed far more than a page can hold, as a hub keeps it: the start, the newest part, and a note between.
@@ -503,8 +550,15 @@ export function createSample({ many = 0, speed = 1, scene = '', talk = 0, lines 
       return { tasks: [...tasks.values()].map(view), projects, runners, seq };
     }],
     ['POST', /^\/api\/tasks$/, (b) => {
-      if (!b.prompt?.trim()) throw new ApiError('Say what should be done first.', 'empty', 400);
+      if (!b.prompt?.trim() && !b.title) throw new ApiError('Say what should be done first.', 'empty', 400);
       const t = make({ ...b, base: b.base || 'main', runner: PROJECTS.find((p) => p.id === b.project)?.runner });
+      if (b.hunt) {
+        t.hunt = { ...b.hunt, areas: AREAS.map((a) => area(a, 'waiting')), bugs: [] };
+        emit(t, 'task.created', { ...b }, user());
+        note(t, 'started', user());
+        runHunt(t);
+        return view(t);
+      }
       t.play = PLAYS.find((p) => p.match.test(b.prompt));
       emit(t, 'task.created', { ...b }, user());
       note(t, 'started', user());
@@ -512,6 +566,20 @@ export function createSample({ many = 0, speed = 1, scene = '', talk = 0, lines 
       return view(t);
     }],
     ['GET', /^\/api\/tasks\/([^/]+)$/, (b, id, q) => ({ task: view(need(id)), ...pageOf(events.get(id), q) })],
+    ['GET', /^\/api\/tasks\/([^/]+)\/bugs$/, (b, id) => { need(id); return { bugs: bugsOf(id) }; }],
+    ['POST', /^\/api\/tasks\/([^/]+)\/fix$/, (b, id) => {
+      const from = need(id);
+      const taken = [...tasks.values()].filter((t) => t.from?.hunt === id && t.state !== 'stopped').map((t) => t.from.bug);
+      if (b.bugs.some((x) => taken.includes(x))) throw new ApiError('Somebody already started a fix for that bug. Stop that one first to start another.', 'wrong_state', 409);
+      return { tasks: b.bugs.map((x) => {
+        const bug = bugsOf(id).find((y) => y.id === x);
+        const t = make({ title: `Fix: ${bug.title}`, prompt: `Repair this bug: ${bug.title}\n\nWhere: ${bug.file}, line ${bug.line}\n\nWhat happens:\n${bug.text}`, project: from.project, agent: from.agent, mode: b.mode, from: { hunt: id, bug: x } });
+        t.play = PLAYS.at(-1);
+        emit(t, 'task.created', { prompt: t.prompt }, user());
+        run(t, 'start');
+        return view(t);
+      }) };
+    }],
     ['GET', /^\/api\/tasks\/([^/]+)\/diff$/, (b, id) => {
       const t = need(id);
       if (runners.find((r) => r.id === t.runner)?.online === false) throw new ApiError('The machine with this code is out of touch, so the change cannot be shown right now.', 'offline_runner', 503);
@@ -520,6 +588,7 @@ export function createSample({ many = 0, speed = 1, scene = '', talk = 0, lines 
     ['POST', /^\/api\/tasks\/([^/]+)\/(message|stop|retry|sendback)$/, (b, id, what) => {
       const t = need(id);
       if (what === 'stop') { t.answered?.({}); t.asks = []; note(t, 'stopped', user()); to(t, 'stopped', `Stopped by ${me.name}`); t.turn++; return { ok: true, online: true }; }
+      if (t.hunt) { note(t, 'tried again', user()); to(t, 'queued'); runHunt(t); return { ok: true, online: true }; }
       if (b.text) emit(t, 'user.message', { text: b.text }, user());
       if (what === 'message') wait(1500).then(() => t.state === 'working' && emit(t, 'agent.text', { text: 'Thanks, I will take that into account.' }, agentOf(t)));
       else {

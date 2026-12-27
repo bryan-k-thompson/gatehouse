@@ -38,6 +38,18 @@
 
 `queued -> working <-> waiting -> checking -> review -> ready -> merging -> merged`. A failed check or a high finding goes back to `working` automatically (3 times at most) with the output given to the agent, then stops at `ready` with the failure shown. A person can send it back with a note. `failed` and `stopped` can be retried.
 
+A hunt goes `queued -> working -> found`; it can fail or be stopped, and go on from any of those ends.
+
+## Bug hunts (`internal/engine/hunt.go`)
+
+A hunt is a task with `hunt: {minutes, usd}` and mode `hunt`, which older machines refuse. It changes nothing and never merges.
+
+- **Look.** One agent per area, all at once, in read-only copies of one pinned commit. Each hands in at most 8 finds a round, is told what is known already, and goes on while it brings something new.
+- **Check.** Another agent, of another make when one here works in a sandbox, gets up to 4 finds and tries to show that they are wrong. For a true one it writes a small test in `gatehouse-proof/<id>/` that fails because of the bug.
+- **Prove.** Gatehouse runs that test itself, twice, in a fresh copy inside its own fence (`agent.Fenced`: no network, nothing writable but the copy, secrets and Gatehouse's folder out of sight). Only if it fails with the words the checker named is the bug `proven`. Anything else that is true is `likely`, with the reason. No fence on this machine: nothing is proven.
+- **Limits.** 60% of the time and money goes into looking, the rest into checking. An agent that nears its share is told to hand in what it has. What is left when the limit is reached stays `new`, and a person can let the hunt go on with as much again.
+- **Fix.** `POST /api/tasks/{id}/fix` starts an ordinary task per bug. The hub puts the bug's test in the task; the runner adds it to the checks as "the bug is gone", so the change cannot merge while the bug is there.
+
 ## Files on the machine
 
 State is in `$GATEHOUSE_HOME`, else the OS's usual place (`~/.local/state/gatehouse`, `~/Library/Application Support/gatehouse`, `%LOCALAPPDATA%\gatehouse`), mode 0700. `runner.db`, `hub/control.db`, `hub/orgs/<id>.db`, `worktrees/<task>`, `gates/<task>.git` (the gate's own copy of what an agent committed; nothing in the agent's git folder is trusted). Databases are SQLite (`modernc.org/sqlite`), WAL, `synchronous=FULL` for the runner log. Branches are `gatehouse/<short-task-id>-<slug>`. A project may commit `.gatehouse.json`: `{"checks":[{"name","command"}],"base":"main","merge":"local|pull_request","review":"auto|none"}`. Without it, checks are detected.
@@ -56,6 +68,7 @@ Errors: `{"error":"plain words","code":"short_code"}`. Cookie session `gh_sessio
 | `GET /api/stream?after=N` | server-sent events: `event: change`, `id: N`, `data: {event: Event, task: TaskView}`; resumes with Last-Event-ID |
 | `POST /api/tasks` TaskSpec without id | `TaskView` |
 | `GET /api/tasks/{id}` | `{task: TaskView, events: Event[]}` |
+| `GET /api/tasks/{id}/bugs` · `POST /api/tasks/{id}/fix` `{bugs: [ids], mode}` | what a hunt found, with everything about each; start a fix for some |
 | `GET /api/tasks/{id}/diff` | `{head, base, files:[{path, old_path, status, added, removed, patch}], truncated}` (fetched live from the runner) |
 | `POST /api/tasks/{id}/message` `{text}` · `/stop` · `/retry` · `/sendback` `{text}` | |
 | `POST /api/tasks/{id}/approve` `{head, override?}` | 409 `head_moved` when stale |

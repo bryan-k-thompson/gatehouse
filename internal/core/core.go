@@ -49,6 +49,8 @@ const (
 	ProjectAdded  Kind = "project.added"  // Project
 	RunnerHello   Kind = "runner.hello"   // RunnerInfo
 	HistoryImport Kind = "history.import" // ImportedItem
+	HuntArea      Kind = "hunt.area"      // Area, whole, each time it changes
+	HuntBug       Kind = "hunt.bug"       // Bug, whole, each time it changes
 )
 
 // ---- Tasks ----
@@ -66,6 +68,7 @@ const (
 	Done     State = "merged"
 	Failed   State = "failed"  // Reason says why and what to do
 	Stopped  State = "stopped" // a person stopped it
+	Found    State = "found"   // a hunt has ended and its list is there to be read
 )
 
 type TaskSpec struct {
@@ -78,7 +81,70 @@ type TaskSpec struct {
 	Runner   string `json:"runner,omitempty"`   // empty = whichever has the project
 	Base     string `json:"base,omitempty"`     // branch to merge into; empty = the project's default
 	Mode     string `json:"mode,omitempty"`     // ask (default): asks before every command that does more than read; edits in its own copy never ask | auto: see AgentInfo.Sandboxed
-	Reviewer string `json:"reviewer,omitempty"` // agent name, "" = automatic, "none" = off
+	Reviewer string `json:"reviewer,omitempty"` // agent name, "" = automatic, "none" = off; in a hunt, who checks the finds
+
+	// Hunts have a mode of their own, "hunt", so that a machine too old to know them says no instead of starting work.
+	Hunt     *HuntSpec `json:"hunt,omitempty"`     // this task looks for bugs and changes nothing
+	From     *BugRef   `json:"from,omitempty"`     // the bug of a hunt that this task mends
+	Evidence *Evidence `json:"evidence,omitempty"` // it must come out well before the change may merge
+}
+
+// ---- Hunts ----
+
+// HuntSpec says when a hunt has to end. The prompt, when there is one, says what to look at most.
+type HuntSpec struct {
+	Minutes int     `json:"minutes"`       // of work; time in which Gatehouse was not running does not count
+	USD     float64 `json:"usd,omitempty"` // 0 = no limit. Only agents that say what they cost count towards it
+}
+
+type BugRef struct {
+	Hunt string `json:"hunt"`
+	Bug  string `json:"bug"`
+}
+
+// Area is one way of looking at the whole project, with an agent of its own.
+type Area struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	State  string `json:"state"`  // waiting | looking | done | cut (it ended early; Note says why)
+	Rounds int    `json:"rounds"` // finished ones
+	Finds  int    `json:"finds"`
+	Note   string `json:"note,omitempty"`
+}
+
+const (
+	BugNew    = "new"    // nobody has checked it yet
+	BugProven = "proven" // Gatehouse ran the proof itself and saw it go wrong
+	BugLikely = "likely" // another agent agrees, but there is no proof that Gatehouse could run
+	BugAside  = "aside"  // wrong, meant to be so, too small to matter, or not checked in time; Why says which
+)
+
+type Bug struct {
+	ID       string    `json:"id"` // B1, B2, ... within its hunt
+	Title    string    `json:"title"`
+	File     string    `json:"file,omitempty"`
+	Line     int       `json:"line,omitempty"`
+	Severity string    `json:"severity,omitempty"` // high | medium | low
+	Text     string    `json:"text,omitempty"`     // what goes wrong, and when
+	Area     string    `json:"area,omitempty"`
+	State    string    `json:"state"`
+	Why      string    `json:"why,omitempty"`     // what the checker found
+	Checker  string    `json:"checker,omitempty"` // the agent that checked it
+	Evidence *Evidence `json:"evidence,omitempty"`
+}
+
+// Evidence is a small test that fails while the bug is there and passes when it is gone. It runs in a copy of the
+// project, without network and without a way to write anywhere else.
+type Evidence struct {
+	Files   []EvidenceFile `json:"files"`
+	Command string         `json:"command"`
+	Shows   string         `json:"shows"`          // words in its output that show it is this bug, and not some other trouble
+	Tail    string         `json:"tail,omitempty"` // the end of its output when Gatehouse ran it
+}
+
+type EvidenceFile struct {
+	Path string `json:"path"`
+	Text string `json:"text"`
 }
 
 type StateChange struct {
@@ -243,12 +309,14 @@ type AgentSpec struct {
 	Dir    string // the task's own copy of the project
 	Prompt string
 	Model  string
-	Mode   string          // ask | auto | readonly
-	Resume string          // the agent's own session id, to carry on after a restart
-	Env    []string        // extra; the adapter starts from a cleaned environment
-	System string          // extra instructions
-	Deny   []string        // paths the agent must not read, such as Gatehouse's own folder
-	Hide   []string        // names of variables the agent must not get, except those its own sign-in needs
+	Mode   string   // ask | auto | readonly
+	Resume string   // the agent's own session id, to carry on after a restart
+	Env    []string // extra; the adapter starts from a cleaned environment
+	System string   // extra instructions
+	Deny   []string // paths the agent must not read, such as Gatehouse's own folder
+	Hide   []string // names of variables the agent must not get, except those its own sign-in needs
+	// Meter: say what it costs along the way, for a limit that must hold, and not only at the end.
+	Meter  bool
 	Shape  json.RawMessage // a JSON schema for the last answer, for agents that can hold themselves to one
 	Checks []string        // check commands exactly as on the base branch; in auto these run without asking
 }

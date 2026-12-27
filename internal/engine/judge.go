@@ -100,7 +100,7 @@ func (e *Engine) check(ctx context.Context, t *Task) error {
 		return err
 	}
 	var bad []core.CheckResult
-	notOurs, err := e.runChecks(ctx, t, t.Head, b.s.Checks, func(r core.CheckResult) error {
+	notOurs, err := e.runChecks(ctx, t, t.Head, required(t, b), func(r core.CheckResult) error {
 		if !r.OK {
 			bad = append(bad, r)
 		}
@@ -155,7 +155,7 @@ func (e *Engine) sendBack(t *Task, reason, note string) error {
 
 // facts gathers what the gate judges, as things are now.
 func (e *Engine) facts(ctx context.Context, p core.Project, t *Task, b baseInfo) Facts {
-	f := Facts{Head: t.Head, BaseTip: b.tip, HeadHasBase: e.git.contains(ctx, p.Path, t.Head, b.tip), Checks: b.s.Checks, Untested: b.s.Untested, Results: t.Results,
+	f := Facts{Head: t.Head, BaseTip: b.tip, HeadHasBase: e.git.contains(ctx, p.Path, t.Head, b.tip), Checks: required(t, b), Untested: b.s.Untested, Results: t.Results,
 		ReviewNeeded: b.s.Review != "none" || t.Spec.Reviewer != "" && t.Spec.Reviewer != noAgent, NoReviewer: t.Spec.Reviewer == noAgent, Review: t.Review, ReviewFrom: t.ReviewFrom, Approval: t.Approval}
 	f.MergeBase, _ = e.git.run(ctx, p.Path, "merge-base", b.tip, t.Head)
 	if f.MergeBase != "" {

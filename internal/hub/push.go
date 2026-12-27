@@ -203,6 +203,9 @@ func worthAKnock(org string, ev core.Event, before core.State, after *task) []no
 		switch after.State {
 		case core.Ready:
 			n.Title = "Ready for you to approve"
+		case core.Found:
+			n.Title = "The bug hunt has ended"
+			n.Body += "\n" + clean(after.Reason, 300)
 		case core.Failed:
 			n.Title = "This task needs help"
 			n.Body += "\n" + clean(after.Reason, 300)
