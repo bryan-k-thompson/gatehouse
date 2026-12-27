@@ -72,3 +72,7 @@ These take several minutes.
 go test ./...
 node --test web/test/*.test.mjs
 ```
+
+## Using this code
+
+You are welcome to read it. There is no license yet, so please don't copy or reuse it without asking me first.
