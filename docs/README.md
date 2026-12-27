@@ -6,6 +6,7 @@ change. Press Approve, and it is merged. Works with Claude, Codex, Gemini and Gr
 ## Start (about 2 minutes)
 
 **1. Install.** One program, for your account only. No administrator rights.
+There is no release to download yet, so for now build it as the [front page](../README.md#try-it) says.
 
 ```sh
 curl -fsSL @URL@/latest/download/install.sh | sh          # Mac and Linux
