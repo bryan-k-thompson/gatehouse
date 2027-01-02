@@ -62,7 +62,8 @@ every step. More in the [guide](docs/README.md).
 
 I ran my own work with coding agents through a system I built for myself: separate lanes for each agent, a second reviewer
 and a gate before every merge. More than 1,200 merges in three months went into it. Gatehouse is what I learned there,
-made small enough for someone else to pick up. I built it with Claude, and most of its code was written by Claude.
+made small enough for someone else to pick up. I built this with specialized coding agents running in a custom
+harness.
 
 ## Tests
 
